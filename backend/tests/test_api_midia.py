@@ -69,14 +69,25 @@ async def test_resolver_caminho_valido(config_api: Config):
     assert caminho == (diretorio / "index.m3u8").resolve()
 
 
-async def test_resolver_caminho_traversal_rejeitado(config_api: Config):
+# Contrabarra e letra de drive só são separador/âncora no Windows; no Linux viram nome
+# de arquivo inexistente. Nos dois a resposta tem de ser a mesma recusa.
+@pytest.mark.parametrize(
+    "recurso",
+    [
+        "../segredo.txt",
+        "..\\..\\segredo.txt",
+        "C:\\segredo.txt",
+        "C:segredo.txt",
+    ],
+)
+async def test_resolver_caminho_traversal_rejeitado(config_api: Config, recurso: str):
     diretorio = config_api.media_root / "anime" / "ep1"
     diretorio.mkdir(parents=True)
     (diretorio / "master.m3u8").write_text("#EXTM3U")
     (config_api.media_root / "segredo.txt").write_text("nao deveria ser lido")
 
     with pytest.raises(RecursoDeMidiaInvalido):
-        resolver_caminho(config_api, _episodio_solto("anime/ep1/master.m3u8"), "../segredo.txt")
+        resolver_caminho(config_api, _episodio_solto("anime/ep1/master.m3u8"), recurso)
 
 
 async def test_resolver_caminho_extensao_nao_permitida(config_api: Config):
