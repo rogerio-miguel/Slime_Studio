@@ -110,6 +110,35 @@ def localizar_temporada(
     return None
 
 
+class _AdaptadorSoIPv4(requests.adapters.HTTPAdapter):
+    """Conecta ao TMDB só por IPv4. O DNS do TMDB (CloudFront) devolve vários IPv6, em
+    ordem aleatória, e em certas redes parte deles não responde: cada tentativa morta
+    gasta o timeout inteiro (21 s no Windows) antes de cair no próximo endereço, e a
+    busca estoura o `_TIMEOUT_S`. Com `source_address` IPv4, o urllib3 pula os
+    endereços IPv6 na hora (o `bind` falha) e usa os IPv4, que respondem."""
+
+    def init_poolmanager(self, *args, **kwargs):
+        kwargs["source_address"] = ("0.0.0.0", 0)  # noqa: S104 — bind de cliente, não escuta
+        super().init_poolmanager(*args, **kwargs)
+
+
+# Conexões ociosas guardadas por host. O padrão do requests é 10, e o feed mede vários
+# backdrops em paralelo (6 downloads por série, várias séries): acima do limite o
+# urllib3 descarta a conexão e loga "Connection pool is full" a cada uma.
+_CONEXOES_POR_HOST = 64
+
+
+def _criar_sessao() -> requests.Session:
+    sessao = requests.Session()
+    adaptador = _AdaptadorSoIPv4(pool_maxsize=_CONEXOES_POR_HOST)
+    sessao.mount(_URL_BASE, adaptador)
+    sessao.mount(_URL_IMAGEM, adaptador)
+    return sessao
+
+
+_SESSAO = _criar_sessao()
+
+
 class TmdbNaoAutorizado(RuntimeError):
     """Token inválido/revogado (HTTP 401/403). Subclasse de `RuntimeError` de
     propósito: já cai em `integrations/servico.py::_ERROS_DE_PROVEDOR` sem
@@ -314,7 +343,7 @@ class TmdbProvider(ProvedorDeArte):
 
     def _analisar(self, caminho: str) -> "AnaliseDeBackdrop | None":
         try:
-            resposta = requests.get(
+            resposta = _SESSAO.get(
                 f"{_URL_IMAGEM}/{_TAMANHO_ANALISE}{caminho}", timeout=_TIMEOUT_S
             )
             resposta.raise_for_status()
@@ -533,7 +562,7 @@ class TmdbProvider(ProvedorDeArte):
         return None
 
     def _executar(self, caminho: str, params: dict) -> dict:
-        resposta = requests.get(
+        resposta = _SESSAO.get(
             f"{_URL_BASE}{caminho}",
             params=params,
             headers={"Authorization": f"Bearer {self._token}", "accept": "application/json"},

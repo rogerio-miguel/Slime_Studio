@@ -46,7 +46,7 @@ def test_resolver_serie_para_na_primeira_consulta_com_resultado(monkeypatch: pyt
         achou = params["query"] == "Umayuru"
         return _Resposta({"results": [serie] if achou else []})
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _get)
 
     resultado = TmdbProvider("token")._resolver_serie("Umayuru: Full Gate!", 2026)
 
@@ -56,7 +56,7 @@ def test_resolver_serie_para_na_primeira_consulta_com_resultado(monkeypatch: pyt
 
 def test_resolver_serie_devolve_none_quando_nenhuma_consulta_acha(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get", lambda *a, **k: _Resposta({"results": []})
+        "integrations.tmdb._SESSAO.get", lambda *a, **k: _Resposta({"results": []})
     )
 
     assert TmdbProvider("token")._resolver_serie("Titulo Que Ninguem Tem Mesmo", 2026) is None
