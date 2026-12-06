@@ -303,11 +303,25 @@ def test_binario_de_navegador_respeita_a_variavel_de_ambiente(monkeypatch):
     assert modulo_cliente._localizar_binario_de_navegador() == "/opt/navegador/bin"
 
 
+def test_navegador_fora_do_path_e_achado_nos_caminhos_conhecidos(monkeypatch, tmp_path):
+    """No Windows Chrome/Edge não entram no PATH — a instalação padrão é o fallback."""
+    binario = tmp_path / "chrome.exe"
+    binario.write_text("")
+    monkeypatch.delenv("SLIME_NAVEGADOR_BIN", raising=False)
+    monkeypatch.setattr(modulo_cliente.shutil, "which", lambda nome: None)
+    monkeypatch.setattr(
+        modulo_cliente, "_caminhos_conhecidos_de_navegador", lambda: ("/nao/existe", str(binario))
+    )
+
+    assert modulo_cliente._localizar_binario_de_navegador() == str(binario)
+
+
 def test_sem_navegador_instalado_falha_sem_retentativa(monkeypatch):
     """Faltar navegador é problema de máquina, não do site — retentar não resolve
     e não pode contar no circuit breaker do domínio."""
     monkeypatch.delenv("SLIME_NAVEGADOR_BIN", raising=False)
     monkeypatch.setattr(modulo_cliente.shutil, "which", lambda nome: None)
+    monkeypatch.setattr(modulo_cliente, "_caminhos_conhecidos_de_navegador", lambda: ())
 
     with pytest.raises(FalhaDeExtracao) as excinfo:
         modulo_cliente._localizar_binario_de_navegador()

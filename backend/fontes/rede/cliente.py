@@ -206,6 +206,8 @@ _BINARIOS_DE_NAVEGADOR = (
     "chromium-browser",
     "brave-browser",
     "microsoft-edge",
+    "chrome",
+    "msedge",
 )
 # UA de Chrome desktop real, aplicado **só no caminho headless**
 # (`_user_agent_override`). Necessário lá: com o UA padrão do headless
@@ -216,8 +218,11 @@ _BINARIOS_DE_NAVEGADOR = (
 # troca só o header `User-Agent` e não alinha os client hints `Sec-CH-UA`, e essa
 # inconsistência é sinal de bot pro Turnstile do Cloudflare. Confirmado ao vivo
 # em 2026-09-02 que só a combinação GUI + UA nativo do binário limpa o desafio.
+_PLATAFORMA_DO_USER_AGENT = (
+    "Windows NT 10.0; Win64; x64" if sys.platform == "win32" else "X11; Linux x86_64"
+)
 _USER_AGENT_NAVEGADOR = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)"
+    f"Mozilla/5.0 ({_PLATAFORMA_DO_USER_AGENT}) AppleWebKit/537.36 (KHTML, like Gecko)"
     " Chrome/150.0.0.0 Safari/537.36"
 )
 
@@ -627,6 +632,23 @@ class ClienteNavegador:
         return None
 
 
+def _caminhos_conhecidos_de_navegador() -> tuple[str, ...]:
+    """Instalação padrão no Windows, onde Chrome/Edge/Brave não entram no PATH."""
+    if sys.platform != "win32":
+        return ()
+    raizes = {
+        os.environ.get(variavel)
+        for variavel in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
+    } - {None, ""}
+    relativos = (
+        r"Google\Chrome\Application\chrome.exe",
+        r"Microsoft\Edge\Application\msedge.exe",
+        r"BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"Chromium\Application\chrome.exe",
+    )
+    return tuple(os.path.join(raiz, relativo) for raiz in sorted(raizes) for relativo in relativos)
+
+
 def _localizar_binario_de_navegador() -> str:
     apontado = os.environ.get(_VARIAVEL_BINARIO_NAVEGADOR)
     if apontado:
@@ -634,6 +656,9 @@ def _localizar_binario_de_navegador() -> str:
     for nome in _BINARIOS_DE_NAVEGADOR:
         caminho = shutil.which(nome)
         if caminho:
+            return caminho
+    for caminho in _caminhos_conhecidos_de_navegador():
+        if os.path.isfile(caminho):
             return caminho
     raise FalhaDeExtracao(
         "nenhum navegador Chromium encontrado no PATH"

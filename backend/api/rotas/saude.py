@@ -8,8 +8,6 @@ estado do banco) para não vazar detalhe de implementação a quem quer que
 consiga alcançar a porta.
 """
 
-import fcntl
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -17,6 +15,7 @@ from api.dependencias import obter_config, obter_sessionmaker
 from api.esquemas import DiscoSaida, SaudeSaida, WorkerSaida
 from api.servicos import catalogo as servico_catalogo
 from core.config import Config
+from worker.bloqueio import destravar, tentar_travar
 
 _SessionMaker = async_sessionmaker[AsyncSession]
 
@@ -44,17 +43,14 @@ async def worker(config: Config = Depends(obter_config)) -> WorkerSaida:
 
 
 def _worker_esta_vivo(config: Config) -> bool:
-    """D6 do plano: deriva "vivo" tentando adquirir o mesmo flock que
+    """D6 do plano: deriva "vivo" tentando adquirir o mesmo lock que
     `worker/bloqueio.py::BloqueioDeInstancia` usa. Abre em modo `"r"` — nunca
     `"w"`, que truncaria o arquivo e apagaria o PID escrito pelo worker.
     Arquivo inexistente = worker nunca rodou (não é "vivo")."""
     if not config.caminho_lock.exists():
         return False
     with open(config.caminho_lock) as arquivo:
-        try:
-            fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        if not tentar_travar(arquivo):
             return True
-        else:
-            fcntl.flock(arquivo, fcntl.LOCK_UN)
-            return False
+        destravar(arquivo)
+        return False
