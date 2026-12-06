@@ -1003,6 +1003,54 @@ async def test_proximo_site_para_sem_mapeamento_seguinte_descobre_novo_site(
         assert fonte is not None
 
 
+async def test_proximo_site_para_descoberto_nao_desbanca_a_escolha_do_usuario(
+    sessionmaker, monkeypatch
+):
+    """Regressão (anime 193): o download no site escolhido falhou, o fallback
+    descobriu outro site ao vivo e gravou o mapeamento com `resolvido_em` de
+    agora — passando a ser a "fonte mais recente" e substituindo a escolha do
+    usuário na exibição e nas próximas capturas."""
+    escolhido = _ExtratorFalso("meusanimes", diferencia_versao=True)
+    descoberto = _ExtratorFalso(
+        "animesdrive",
+        diferencia_versao=True,
+        candidatos=[
+            ResultadoBusca(
+                titulo_exibicao="Slime Datta Ken Dublado",
+                identificador="slime-dublado",
+                url="x",
+                versao=VersaoEpisodio.DUBLADO,
+            )
+        ],
+    )
+    monkeypatch.setattr(resolucao, "EXTRATORES", (escolhido, descoberto))
+    anime = await _criar_anime(sessionmaker, "Slime Datta Ken")
+    escolha_em = datetime.now(UTC) - timedelta(minutes=5)
+    async with sessionmaker() as sessao:
+        sessao.add(
+            FonteAnime(
+                anime_id=anime.id,
+                site_dominio="meusanimes",
+                versao=VersaoDeFonte.DUBLADO,
+                identificador_no_site="slime-dublado",
+                prioridade=0,
+                origem=OrigemDeFonte.MANUAL,
+                resolvido_em=escolha_em,
+            )
+        )
+        await sessao.commit()
+
+    alternativa = await resolucao.proximo_site_para(
+        sessionmaker, anime, {"meusanimes"}, VersaoEpisodio.DUBLADO
+    )
+
+    assert alternativa is not None and alternativa.dominio == "animesdrive"
+    voltou = await resolucao.resolver_fonte_do_anime(
+        sessionmaker, anime, VersaoEpisodio.DUBLADO
+    )
+    assert voltou.dominio == "meusanimes"
+
+
 async def test_proximo_site_para_sem_nenhuma_opcao_devolve_none(sessionmaker, monkeypatch):
     extrator = _ExtratorFalso("animefire.one")
     monkeypatch.setattr(resolucao, "EXTRATORES", (extrator,))
