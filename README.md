@@ -167,7 +167,7 @@ Monorepo com dois escopos independentes, comunicando-se só por HTTP/WebSocket:
 Slime_Studio/
 ├── backend/     API FastAPI + worker assíncrono + extractors + integrations
 ├── frontend/    React + Vite + Tailwind + player WebGPU
-└── scripts/     dev.sh (sobe tudo e instala o lançador do GNOME)
+└── scripts/     dev.sh (Linux: sobe tudo e instala o lançador do GNOME) · dev.ps1 (Windows)
 ```
 
 <details>
@@ -277,7 +277,7 @@ cd frontend && npm install && cd ..
 ### 3. Configurar o ambiente e o banco
 
 Copie `.env.example` para `.env` na raiz do repositório. Só `DATABASE_URL` é obrigatória
-(SQLite em ext4, caminho absoluto); `MEDIA_ROOT` usa `./media` por padrão e
+(SQLite; o padrão é `data/slime_studio.db`, relativo à raiz do repositório); `MEDIA_ROOT` usa `./media` por padrão e
 `TMDB_READ_ACCESS_TOKEN` é opcional (sem ele a arte vem da AniList). Depois crie o schema:
 
 ```bash
@@ -302,6 +302,10 @@ Ou, para subir os três de uma vez (e abrir o Brave já apontado para o dev serv
 ```bash
 ./scripts/dev.sh
 ```
+
+No Windows, o equivalente é `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1` (pede `uv`, Node.js e `ffmpeg` no PATH; abre o frontend no navegador padrão).
+
+> **Mesma pasta nos dois sistemas (dual-boot)?** O `.venv` e o `node_modules` têm binários por SO. No Windows o ambiente Python fica em `backend/.venv-windows` (o `dev.ps1` já define `UV_PROJECT_ENVIRONMENT`; ao rodar `uv` à mão, defina `$env:UV_PROJECT_ENVIRONMENT = '.venv-windows'` antes — senão o `uv` recria o `.venv` do Linux). O `node_modules` é um só: o `dev.sh` e o `dev.ps1` rodam `npm install` antes de subir, o que troca os binários para o SO atual. O banco é um só, em `data/slime_studio.db` (ignorado pelo git), com `SQLITE_JOURNAL_MODE=DELETE` no `.env` — nunca rode os dois sistemas ao mesmo tempo sobre ele.
 
 Na primeira vez, o `dev.sh` também cria o lançador "Slime Studio" no menu de aplicativos do GNOME (dá para fixar na barra); se você mover a pasta do projeto, ele refaz o lançador sozinho.
 
