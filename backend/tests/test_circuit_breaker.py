@@ -74,3 +74,23 @@ async def test_registrar_falha_grava_mensagem_de_erro(sessionmaker):
         assert estado.falhas_consecutivas == 1
         assert estado.ultimo_erro == "boom"
         assert estado.ultima_falha_em is not None
+
+
+async def test_cooldown_gravado_no_futuro_sem_falhas_nao_trava_o_site(sessionmaker):
+    """Relógio que voltou depois de um sucesso: `cooldown_ate` (= hora do sucesso) fica
+    no futuro, mas sem falha consecutiva o site está saudável."""
+    from datetime import UTC, datetime, timedelta
+
+    from models.estado_site import EstadoSite
+
+    async with sessionmaker() as sessao:
+        sessao.add(
+            EstadoSite(
+                site_dominio="animefire.one",
+                falhas_consecutivas=0,
+                cooldown_ate=datetime.now(UTC) + timedelta(hours=1),
+            )
+        )
+        await sessao.commit()
+
+    assert await circuit_breaker.esta_em_cooldown(sessionmaker, "animefire.one") is False

@@ -55,7 +55,7 @@ def _tmdb_com(monkeypatch: pytest.MonkeyPatch, backdrops: list[dict]) -> TmdbPro
             return _RespostaFalsa({"backdrops": backdrops})
         raise AssertionError(f"URL não mapeada no fake: {url}")
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _fake_get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _fake_get)
     return TmdbProvider("token")
 
 
@@ -109,7 +109,7 @@ def test_candidatos_limita_a_doze(monkeypatch: pytest.MonkeyPatch):
 
 def test_candidatos_vazio_quando_a_serie_nao_e_achada(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get", lambda *a, **k: _RespostaFalsa({"results": []})
+        "integrations.tmdb._SESSAO.get", lambda *a, **k: _RespostaFalsa({"results": []})
     )
 
     assert TmdbProvider("token").listar_candidatos_de_banner("Nada", None) == []

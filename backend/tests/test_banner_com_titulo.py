@@ -42,7 +42,7 @@ def _tmdb_com(monkeypatch: pytest.MonkeyPatch, backdrops: list[dict], chamadas: 
             raise requests.ConnectionError("sem rede no teste")
         raise AssertionError(f"URL não mapeada: {url}")
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _get)
     return TmdbProvider("token")
 
 

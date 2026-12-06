@@ -1435,7 +1435,7 @@ def test_tmdb_buscar_arte_por_titulo_match_exato_prefixa_url_de_imagem(
 ):
     corpo = {"results": [_resultado_tv(name="Slime", original_name="Slime")]}
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
+        "integrations.tmdb._SESSAO.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
     )
 
     resultado = TmdbProvider("token").buscar_arte_por_titulo("Slime", None)
@@ -1449,7 +1449,7 @@ def test_tmdb_buscar_arte_traz_a_sinopse_ptbr_da_serie(monkeypatch: pytest.Monke
     resultado_tv = _resultado_tv(name="Slime", original_name="Slime", overview="  Premissa. ")
     corpo = {"results": [resultado_tv]}
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
+        "integrations.tmdb._SESSAO.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
     )
 
     resultado = TmdbProvider("token").buscar_arte_por_titulo("Slime", None)
@@ -1469,7 +1469,7 @@ def test_tmdb_sinopse_da_temporada(monkeypatch: pytest.MonkeyPatch):
             return _RespostaFalsa(corpo={"overview": ""})
         raise AssertionError(f"URL não mapeada no fake: {url}")
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _fake_get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _fake_get)
     tmdb = TmdbProvider("token")
 
     assert tmdb.sinopse_da_temporada("Slime", None, 2) == "Da segunda."
@@ -1498,7 +1498,7 @@ def test_tmdb_desempate_por_ano_entre_dois_candidatos(monkeypatch: pytest.Monkey
         ]
     }
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
+        "integrations.tmdb._SESSAO.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
     )
 
     resultado = TmdbProvider("token").buscar_arte_por_titulo("Slime Franquia S3", 2024)
@@ -1530,7 +1530,7 @@ def test_tmdb_popularity_vence_distancia_de_ano(monkeypatch: pytest.MonkeyPatch)
         ]
     }
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
+        "integrations.tmdb._SESSAO.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
     )
 
     resultado = TmdbProvider("token").buscar_arte_por_titulo("Slime 4th Season", 2026)
@@ -1545,7 +1545,7 @@ def test_tmdb_item_so_com_poster_path_sem_backdrop_devolve_none(
     oferecer — capa não é mais parte do retorno, então o resultado é `None`."""
     corpo = {"results": [_resultado_tv(poster_path="/poster.jpg", backdrop_path=None)]}
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
+        "integrations.tmdb._SESSAO.get", lambda *a, **k: _RespostaFalsa(corpo=corpo)
     )
 
     assert TmdbProvider("token").buscar_arte_por_titulo("Tensei", None) is None
@@ -1553,7 +1553,7 @@ def test_tmdb_item_so_com_poster_path_sem_backdrop_devolve_none(
 
 def test_tmdb_results_vazio_devolve_none(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get",
+        "integrations.tmdb._SESSAO.get",
         lambda *a, **k: _RespostaFalsa(corpo={"results": []}),
     )
 
@@ -1562,7 +1562,7 @@ def test_tmdb_results_vazio_devolve_none(monkeypatch: pytest.MonkeyPatch):
 
 def test_tmdb_401_levanta_nao_autorizado(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get",
+        "integrations.tmdb._SESSAO.get",
         lambda *a, **k: _RespostaFalsa(status_code=401),
     )
 
@@ -1602,7 +1602,7 @@ def test_tmdb_nome_placeholder_pt_br_cai_pro_nome_real_em_ingles(monkeypatch: py
             ]
         return _RespostaFalsa(corpo={"episodes": episodios})
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _fake_get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _fake_get)
 
     info = TmdbProvider("token").info_da_temporada(999, 1)
 
@@ -1645,7 +1645,7 @@ def test_tmdb_info_de_episodio_match_feliz(monkeypatch: pytest.MonkeyPatch):
             )
         raise AssertionError(f"URL não mapeada no fake: {url}")
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _fake_get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _fake_get)
 
     resultado = TmdbProvider("token").buscar_info_de_episodio("Slime", 2018, 13, None)
 
@@ -1664,7 +1664,7 @@ def test_tmdb_info_de_episodio_temporada_fora_do_range_devolve_none(
             return _RespostaFalsa(corpo={"seasons": [{"season_number": 1, "episode_count": 12}]})
         raise AssertionError(f"URL não mapeada no fake: {url}")
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _fake_get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _fake_get)
 
     # 99 fica fora do intervalo [1, 12] coberto pela única temporada — nunca
     # deveria disparar `/tv/999/season/{n}` (o fake levantaria se disparasse).
@@ -1685,7 +1685,7 @@ def test_tmdb_info_de_episodio_still_nulo_devolve_none(monkeypatch: pytest.Monke
             )
         raise AssertionError(f"URL não mapeada no fake: {url}")
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _fake_get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _fake_get)
 
     resultado = TmdbProvider("token").buscar_info_de_episodio("Slime", 2018, 5, None)
     assert resultado.still_url is None
@@ -1693,7 +1693,7 @@ def test_tmdb_info_de_episodio_still_nulo_devolve_none(monkeypatch: pytest.Monke
 
 def test_tmdb_info_de_episodio_id_nao_resolvido_devolve_none(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
-        "integrations.tmdb.requests.get",
+        "integrations.tmdb._SESSAO.get",
         lambda *a, **k: _RespostaFalsa(corpo={"results": []}),
     )
 
@@ -1722,7 +1722,7 @@ def test_tmdb_resolver_serie_busca_pelo_titulo_base_nao_pelo_romaji_por_temporad
             )
         raise AssertionError(f"URL não mapeada no fake: {url}")
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _fake_get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _fake_get)
 
     resultado = TmdbProvider("token").buscar_info_de_episodio(
         "Tensei Shitara Slime Datta Ken 2nd Season", 2021, 1, 2
@@ -2754,7 +2754,7 @@ async def test_servico_info_memo_evita_repescar_temporada_pro_proximo_episodio(
             )
         raise AssertionError(f"URL não mapeada no fake: {url}")
 
-    monkeypatch.setattr("integrations.tmdb.requests.get", _fake_get)
+    monkeypatch.setattr("integrations.tmdb._SESSAO.get", _fake_get)
     monkeypatch.setattr(registro, "_provedores_de_arte", (TmdbProvider("token"),))
 
     primeiro = await servico.buscar_info_de_episodio("Slime", 2018, 1, None)

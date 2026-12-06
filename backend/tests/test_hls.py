@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from core.erros import FalhaDeFerramenta
+from worker.pipeline import hls
 from worker.pipeline.hls import (
     _BITRATE_AUDIO_HINT_BPS,
     _BITRATE_VIDEO_HINT_MINIMO_BPS,
@@ -108,3 +109,45 @@ def test_comando_ffmpeg_escolhe_tipo_de_segmento_pelo_plano(fmp4, extensao):
 
     assert ("-hls_segment_type" in comando) is fmp4
     assert any(arg.endswith(extensao) for arg in comando)
+
+
+def test_comando_ffmpeg_usa_barra_normal_nos_caminhos_de_saida(tmp_path):
+    comando = _montar_comando_ffmpeg(
+        Path("ffmpeg"), Path("in.mkv"), tmp_path / "ep.tmp", _plano(segmentos_fmp4=True),
+        _sondagem(), 8,
+    )
+
+    saidas = [comando[comando.index("-hls_segment_filename") + 1], comando[-1]]
+    assert all("\\" not in saida for saida in saidas)
+
+
+def test_renomear_tenta_de_novo_quando_o_windows_bloqueia_o_diretorio(tmp_path, monkeypatch):
+    chamadas = []
+    original = hls.os.replace
+
+    def bloqueia_duas_vezes(origem, destino):
+        chamadas.append(origem)
+        if len(chamadas) <= 2:
+            raise PermissionError("arquivo em uso")
+        original(origem, destino)
+
+    monkeypatch.setattr(hls.os, "replace", bloqueia_duas_vezes)
+    monkeypatch.setattr(hls.time, "sleep", lambda _s: None)
+    origem = tmp_path / "ep.tmp"
+    origem.mkdir()
+
+    hls._renomear(origem, tmp_path / "ep")
+
+    assert (tmp_path / "ep").is_dir()
+    assert len(chamadas) == 3
+
+
+def test_renomear_desiste_depois_das_tentativas(tmp_path, monkeypatch):
+    def sempre_bloqueia(origem, destino):
+        raise PermissionError("arquivo em uso")
+
+    monkeypatch.setattr(hls.os, "replace", sempre_bloqueia)
+    monkeypatch.setattr(hls.time, "sleep", lambda _s: None)
+
+    with pytest.raises(PermissionError):
+        hls._renomear(tmp_path / "a", tmp_path / "b")

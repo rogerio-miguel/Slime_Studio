@@ -18,6 +18,7 @@ import logging
 import os
 import signal
 import socket
+import sys
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -58,9 +59,7 @@ async def principal(config: Config) -> int:
                 logger.info("reciclados %d job(s) órfão(s) para na_fila", reciclados)
 
             parar = asyncio.Event()
-            loop = asyncio.get_running_loop()
-            for sinal in (signal.SIGINT, signal.SIGTERM):
-                loop.add_signal_handler(sinal, parar.set)
+            _pedir_parada_por_sinal(asyncio.get_running_loop(), parar)
 
             while not parar.is_set():
                 job_id = await reivindicar_proximo(sessionmaker, worker_id=worker_id)
@@ -73,6 +72,19 @@ async def principal(config: Config) -> int:
             await engine.dispose()
 
         return 0
+
+
+def _pedir_parada_por_sinal(loop: asyncio.AbstractEventLoop, parar: asyncio.Event) -> None:
+    sinais = [signal.SIGINT, signal.SIGTERM]
+    if sys.platform == "win32":
+        sinais.append(signal.SIGBREAK)  # Ctrl+Break; é o que `CTRL_BREAK_EVENT` entrega
+    for sinal in sinais:
+        try:
+            loop.add_signal_handler(sinal, parar.set)
+        except NotImplementedError:
+            # Loop do Windows não implementa `add_signal_handler`: o handler roda
+            # na thread principal, fora do loop, então acorda o loop com segurança.
+            signal.signal(sinal, lambda *_: loop.call_soon_threadsafe(parar.set))
 
 
 async def _dormir_ou_parar(parar: asyncio.Event, segundos: int) -> None:

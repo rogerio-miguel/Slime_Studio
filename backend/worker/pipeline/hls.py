@@ -7,6 +7,7 @@ atômico) só ao concluir com sucesso.
 
 import os
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -95,6 +96,26 @@ async def empacotar(
     )
 
 
+_TENTATIVAS_DE_RENOMEAR = 8
+_ESPERA_ENTRE_TENTATIVAS_S = 0.25
+
+
+def _renomear(origem: Path, destino: Path) -> None:
+    """`os.replace` de diretório. No Windows falha com `PermissionError` enquanto o
+    player (hls.js lendo segmento), o antivírus ou o indexador mantêm algum arquivo
+    de dentro aberto — a janela dura frações de segundo, então tenta de novo antes
+    de desistir. No Linux o rename nunca é bloqueado por isso."""
+    for tentativa in range(_TENTATIVAS_DE_RENOMEAR):
+        try:
+            os.replace(origem, destino)
+        except PermissionError:
+            if tentativa == _TENTATIVAS_DE_RENOMEAR - 1:
+                raise
+            time.sleep(_ESPERA_ENTRE_TENTATIVAS_S)
+        else:
+            return
+
+
 def _promover(destino_tmp: Path, destino: Path) -> None:
     """Promove `destino_tmp` para `destino` com a menor janela possível sem `destino`.
 
@@ -112,19 +133,22 @@ def _promover(destino_tmp: Path, destino: Path) -> None:
 
     havia_antigo = destino.exists()
     if havia_antigo:
-        os.replace(destino, destino_antigo)
+        _renomear(destino, destino_antigo)
 
     try:
-        os.replace(destino_tmp, destino)
+        _renomear(destino_tmp, destino)
     except BaseException:
         if havia_antigo:
-            os.replace(destino_antigo, destino)
+            _renomear(destino_antigo, destino)
         raise
     else:
         if havia_antigo:
             shutil.rmtree(destino_antigo, ignore_errors=True)
 
 
+# Caminhos de saída vão com `/`: o muxer HLS acha a pasta da playlist cortando no último
+# `/`, e com `\` (Windows) ele não acha e grava `init.mp4` no cwd em vez de ao lado dos
+# segmentos — o player pede `init.mp4` à API e leva 404.
 def _montar_comando_ffmpeg(
     ffmpeg: Path,
     fonte: Path,
@@ -165,12 +189,12 @@ def _montar_comando_ffmpeg(
         "-hls_flags",
         "independent_segments",
         "-hls_segment_filename",
-        str(destino_tmp / "%v" / f"seg_%05d.{'m4s' if plano.segmentos_fmp4 else 'ts'}"),
+        (destino_tmp / "%v" / f"seg_%05d.{'m4s' if plano.segmentos_fmp4 else 'ts'}").as_posix(),
         "-master_pl_name",
         _NOME_MASTER,
         "-var_stream_map",
         grupo_stream_map,
-        str(destino_tmp / "%v" / "index.m3u8"),
+        (destino_tmp / "%v" / "index.m3u8").as_posix(),
     ]
 
 

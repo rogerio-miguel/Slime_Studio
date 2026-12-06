@@ -21,9 +21,13 @@ def criar_engine(config: Config) -> AsyncEngine:
     @event.listens_for(engine.sync_engine, "connect")
     def _fixar_pragmas(conexao_dbapi: sqlite3.Connection, _registro) -> None:
         cursor = conexao_dbapi.cursor()
-        cursor.execute("PRAGMA journal_mode=WAL")
+        # busy_timeout antes do journal_mode: trocar o modo pede lock exclusivo, e API e
+        # worker conectam juntos no start.
         cursor.execute("PRAGMA busy_timeout=5000")
-        cursor.execute("PRAGMA synchronous=NORMAL")
+        modo = config.sqlite_journal_mode
+        cursor.execute(f"PRAGMA journal_mode={modo}")  # noqa: S608 — validado em core.config
+        # NORMAL só é seguro com WAL; no diário de rollback, queda de energia corrompe.
+        cursor.execute(f"PRAGMA synchronous={'NORMAL' if modo == 'WAL' else 'FULL'}")
         cursor.execute("PRAGMA foreign_keys=ON")
         # Schema de banco alterado por outro processo não executa função/trigger; e página
         # corrompida vira erro em vez de leitura fora dos limites (sqlite.org/security).

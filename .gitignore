@@ -8,6 +8,9 @@ backend/.venv/
 backend/db/*.db
 backend/db/*.db-*
 
+# Banco SQLite local e backups (um só arquivo, compartilhado entre Linux e Windows)
+/data/
+
 # Node (frontend)
 frontend/node_modules/
 frontend/dist/

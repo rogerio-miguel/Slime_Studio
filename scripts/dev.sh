@@ -5,6 +5,14 @@
 # Fechar esta janela de terminal derruba os três processos.
 set -uo pipefail
 
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        # Git Bash no Windows usaria o .venv do Linux e o `uv` o recriaria.
+        echo "Este script é para Linux. No Windows use: powershell -ExecutionPolicy Bypass -File scripts\dev.ps1" >&2
+        exit 1
+        ;;
+esac
+
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 URL_FRONTEND="http://localhost:5173"
 PIDS=()
@@ -78,6 +86,16 @@ if [ "${LANCADOR_CRIADO:-0}" = 1 ] && command -v gtk-launch >/dev/null; then
         exit 0
     fi
 fi
+
+# A pasta pode ser compartilhada com o Windows (dual-boot), e o npm de lá troca os
+# binários nativos do node_modules (rollup/esbuild/lightningcss) pelos do Windows.
+# Sai rápido quando já está em dia.
+echo "== Dependências do frontend =="
+(cd "$RAIZ/frontend" && npm install --no-audit --no-fund)
+
+# Cria o banco (e a pasta) na primeira vez e aplica migrações novas depois de um pull.
+echo "== Migrações do banco =="
+(cd "$RAIZ/backend" && uv run alembic upgrade head) || { echo "alembic upgrade head falhou" >&2; exit 1; }
 
 echo "== API (http://127.0.0.1:8000) =="
 (cd "$RAIZ/backend" && uv run python -m api) &
