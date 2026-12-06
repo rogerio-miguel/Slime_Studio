@@ -239,7 +239,14 @@ async def proximo_site_para(
 
         if extrator.diferencia_versao and versao != VersaoEpisodio.DESCONHECIDA:
             resultado = await _resolver_no_site_que_diferencia(
-                sessionmaker, anime, referencias, extrator, indice, candidatos, versao
+                sessionmaker,
+                anime,
+                referencias,
+                extrator,
+                indice,
+                candidatos,
+                versao,
+                bump_recencia=False,
             )
             if isinstance(resultado, FonteResolvida):
                 return resultado
@@ -258,6 +265,7 @@ async def proximo_site_para(
             versao_de_fonte,
             prioridade=indice,
             origem=OrigemDeFonte.AUTOMATICA,
+            bump_recencia=False,
         )
         return FonteResolvida(
             dominio=extrator.dominio,
@@ -433,12 +441,18 @@ async def _resolver_no_site_que_diferencia(
     indice: int,
     candidatos: list[ResultadoBusca],
     versao_pedida: VersaoEpisodio,
+    *,
+    bump_recencia: bool = True,
 ) -> FonteResolvida | ConfirmacaoNecessaria | None:
     """`None` = partição da versão pedida veio vazia neste site (site não tem
     essa versão) — o chamador decide se continua pro próximo site.
 
     `referencias` = todos os nomes do anime (título cadastrado na posição 0),
-    threaded até `_desambiguar_por_versao`."""
+    threaded até `_desambiguar_por_versao`.
+
+    `bump_recencia=False` é o fallback de download (`proximo_site_para`): o site
+    descoberto serve só este job, então não pode virar a "fonte mais recente"
+    e desbancar a escolha do usuário em `_resolver_em_mapeadas`."""
     por_versao: dict[VersaoEpisodio, list[ResultadoBusca]] = {}
     for candidato in candidatos:
         if candidato.versao is not None:
@@ -461,6 +475,7 @@ async def _resolver_no_site_que_diferencia(
         versao_confirmada,
         prioridade=indice,
         origem=OrigemDeFonte.AUTOMATICA,
+        bump_recencia=bump_recencia,
     )
 
     # Dado grátis: a outra versão veio na mesma busca — se ela também
