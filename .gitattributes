@@ -1,0 +1,11 @@
+# Fim de linha fixo em LF, independente do SO/autocrlf do clone: script bash e
+# hook com CRLF quebram no Linux ("bad interpreter"), e o diff fica limpo.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff2 binary
