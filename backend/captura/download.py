@@ -26,6 +26,7 @@ import requests
 
 from core.enums import TipoEpisodio, VersaoEpisodio
 from core.erros import FalhaDeExtracao, FalhaDeFerramenta
+from core.midia import nome_da_pasta_do_anime
 from fontes.adaptadores.base import FormatoDeMidia, LinkDeMidia
 from fontes.rede import rede_segura
 from worker.pipeline.ferramentas import executar
@@ -98,7 +99,7 @@ def caminho_raw(
     media_root: Path, anime_slug: str, numero: int, tipo: TipoEpisodio, versao: VersaoEpisodio
 ) -> Path:
     nome_arquivo = f"{numero:03d}-{tipo.value}-{versao.value}.mkv"
-    return media_root / "raw" / anime_slug / nome_arquivo
+    return media_root / "raw" / nome_da_pasta_do_anime(anime_slug) / nome_arquivo
 
 
 # O ffmpeg abre qualquer protocolo que a URL ou um manifesto HLS/DASH pedir (`file:`,
