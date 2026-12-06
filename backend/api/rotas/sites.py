@@ -25,7 +25,7 @@ async def listar_sites(sessao: AsyncSession = Depends(obter_sessao)) -> list[Sit
         SiteSaida(
             dominio=estado.site_dominio,
             falhas_consecutivas=estado.falhas_consecutivas,
-            degradado=estado.cooldown_ate > agora,
+            degradado=circuit_breaker.cooldown_ativo(estado, agora),
             cooldown_ate=estado.cooldown_ate,
             ultima_falha_em=estado.ultima_falha_em,
             ultimo_erro=estado.ultimo_erro,

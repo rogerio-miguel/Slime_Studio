@@ -20,12 +20,20 @@ _LIMITE_PARA_COOLDOWN = len(_BACKOFF_S)
 _COOLDOWN_S = 3600
 
 
+def cooldown_ativo(estado: EstadoSite, agora: datetime) -> bool:
+    """Só há cooldown depois de falha: `registrar_sucesso` grava `cooldown_ate = now`, e
+    sem o guarda de `falhas_consecutivas` um relógio que volta (NTP, dual-boot com RTC
+    em fuso diferente) faz esse "agora" gravado parecer futuro e trava um site que
+    está saudável."""
+    return estado.falhas_consecutivas > 0 and estado.cooldown_ate > agora
+
+
 async def esta_em_cooldown(sessionmaker: _SessionMaker, dominio: str) -> bool:
     async with sessionmaker() as sessao:
         estado = await sessao.get(EstadoSite, dominio)
         if estado is None:
             return False
-        return estado.cooldown_ate > datetime.now(UTC)
+        return cooldown_ativo(estado, datetime.now(UTC))
 
 
 async def obter_cooldown_ate(sessionmaker: _SessionMaker, dominio: str) -> datetime | None:
