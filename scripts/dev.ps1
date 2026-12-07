@@ -62,7 +62,9 @@ try {
     & $uv sync
     # Cria o banco (e a pasta) na primeira vez e aplica migrações novas depois de um pull.
     Write-Host '== Migrações do banco =='
-    & $uv run alembic upgrade head
+    # `python -m alembic` e não o `alembic.exe`: a política de Controle de Aplicativo do
+    # Windows bloqueia os launchers .exe do venv (erro 4551), mas libera o python.exe.
+    & $uv run python -m alembic upgrade head
     if ($LASTEXITCODE -ne 0) { throw 'alembic upgrade head falhou (veja o erro acima).' }
 } finally { Pop-Location }
 

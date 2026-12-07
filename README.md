@@ -284,6 +284,9 @@ Copie `.env.example` para `.env` na raiz do repositório. Só `DATABASE_URL` é 
 cd backend && uv run alembic upgrade head
 ```
 
+No Windows, o Controle de Aplicativo pode bloquear o launcher `alembic.exe` (erro 4551,
+"Failed to spawn: alembic"); chame-o como módulo: `uv run python -m alembic upgrade head`.
+
 ### 4. Subir os serviços
 
 ```bash
