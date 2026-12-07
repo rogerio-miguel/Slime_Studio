@@ -49,7 +49,8 @@ import SinopseNaIlha from './SinopseNaIlha.jsx';
 //     do painel de filtros (contrato em ilha/ConteudoGerenciarIlha.jsx);
 //   `modoDaIlha` — nó React, Página do Anime ("Trocar banner");
 //   `sinopse` — Início e Página do Anime: `{ titulo, tituloSecundario, texto, lidos,
-//     aoFechar }` enquanto aberta (`undefined` = página sem sinopse, `null` =
+//     aoFechar }` (e, na Início, `detalhes`: o painel vira a ficha do título,
+//     ver ConteudoDaSinopse) enquanto aberta (`undefined` = página sem sinopse, `null` =
 //     fechada). A ilha abre como no scroll (ou, já aberta, só troca o texto do
 //     seletor para "Sinopse") e depois a cápsula cresce e vira o painel
 //     (hooks/useSinopseNaCapsula.js; abaixo de `sm`, onde a
@@ -208,7 +209,9 @@ export default function BarraDeNavegacao({
   });
   // A sinopse abre a ilha pelo mesmo caminho do scroll e das mensagens: só o texto
   // do seletor vira "Sinopse" (a cápsula cresce em painel depois, `atrasoAbrirMs`).
-  const mensagemExibida = temSinopse ? { texto: 'Sinopse' } : mensagemIlha;
+  const mensagemExibida = temSinopse
+    ? { texto: sinopse.detalhes?.length > 0 ? 'Detalhes' : 'Sinopse' }
+    : mensagemIlha;
   const ilhaPedida = ilhaPedidaPorMenu || Boolean(mensagemExibida);
 
   // Início e Descobrir hospedam a cápsula num link que, ao rolar, assume o slot do
@@ -545,6 +548,7 @@ export default function BarraDeNavegacao({
           tituloSecundario={sinopse?.tituloSecundario}
           sinopse={sinopse?.texto}
           lidos={sinopse?.lidos}
+          detalhes={sinopse?.detalhes}
           aoFechar={sinopse?.aoFechar}
         />
       )}

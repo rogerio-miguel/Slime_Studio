@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ConteudoDeDestaque } from './CarrosselDestaques.jsx';
+import { ConteudoDeDestaque, IconeEmAlta } from './CarrosselDestaques.jsx';
 import IconeSeta from './IconeSeta.jsx';
 import { reduzirImagemTmdb } from '../components/reduzirImagemTmdb.js';
 import { CLASSES_POR_PAGINA } from './tamanhoDeCard.js';
@@ -13,9 +13,10 @@ const ARRASTO_MINIMO_PX = 50;
 // Top 10 em coverflow contínuo: o pôster em foco fica grande no centro e os
 // vizinhos giram pra trás em perspectiva, de ponta a ponta (os das bordas saem
 // pela lateral da tela). A roda dá a volta (depois do 10º vem o
-// 1º), então nenhum lado fica vazio no 1º título. Abaixo do coverflow vai o MESMO
-// bloco de conteúdo do hero (`ConteudoDeDestaque` compacto: título,
-// sinopse, "Ler sinopse completa" e CTA), centralizado, com a pílula "#N em alta" no topo.
+// 1º), então nenhum lado fica vazio no 1º título. O ranking ("Em alta" e "#N", sem fundo) fica sobre o topo de cada pôster (só o central o mostra)
+// do pôster central; abaixo do coverflow vai o bloco de conteúdo do hero
+// (`ConteudoDeDestaque` compacto: título e botões "Assistir agora"/"Mais detalhes"),
+// centralizado, sobre o reflexo do pôster.
 //
 // A geometria (perspectiva, deslocamento, rotação) mora em `.coverflow*` no
 // index.css e é dirigida por três variáveis por item: `--o` (posição relativa
@@ -26,13 +27,13 @@ const ARRASTO_MINIMO_PX = 50;
 // Teclado: o coverflow inteiro é um único ponto de foco (`tabIndex=0`) e ← → giram a
 // roda; os pôsteres ficam fora da ordem de Tab (`tabIndex=-1`) porque o item em
 // foco troca a cada giro e o botão "Assistir agora"/título do bloco de baixo já
-// é o caminho por teclado pro anime.
+// é o caminho por teclado pro anime (e "Mais detalhes" pra sinopse e fatos).
 export default function CoverflowDeEmAlta({
   itens,
   chaveDoItem,
   aoAtivar,
   desabilitado,
-  aoAbrirSinopse,
+  aoAbrirDetalhes,
 }) {
   const [foco, setFoco] = useState(0);
   const arrastoInicialRef = useRef(null);
@@ -110,7 +111,7 @@ export default function CoverflowDeEmAlta({
                 aria-hidden={visivel ? undefined : 'true'}
                 aria-current={noCentro ? 'true' : undefined}
                 data-fora={visivel ? undefined : ''}
-                aria-label={noCentro ? titulo : `Mostrar ${titulo}`}
+                aria-label={noCentro ? `${titulo}, #${indice + 1} em alta` : `Mostrar ${titulo}`}
                 style={{ '--o': posicao, '--a': distancia, '--s': Math.sign(posicao) }}
                 onClick={() => {
                   if (arrastouRef.current) {
@@ -135,6 +136,26 @@ export default function CoverflowDeEmAlta({
                       className="h-full w-full object-cover"
                     />
                   )}
+                </span>
+                {/* Ranking sobre o topo do pôster, sem fundo, da largura dele. Mora DENTRO do
+                    item pra girar e deslizar junto com ele; `.coverflow-ranking` (index.css)
+                    só o mostra no central e faz o fade na troca. Sem pílula, a legibilidade
+                    sobre a arte vem só da sombra. O anúncio ("#N em alta") vai no aria-label
+                    do botão central. Chama + "Em alta" à esquerda e a posição à direita: usa
+                    a largura toda em vez de um texto curto com vazio dos lados. */}
+                <span
+                  aria-hidden="true"
+                  className="coverflow-ranking pointer-events-none absolute inset-x-0 top-3 flex items-center justify-between px-4 text-xl font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0),0_2px_6px_rgb(0_0_0/0.95),0_0_18px_rgb(0_0_0/0.9),0_0_32px_rgb(0_0_0/0.7)]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <IconeEmAlta
+                      width={28}
+                      height={28}
+                      className="drop-shadow-[0_1px_2px_rgb(0_0_0)] drop-shadow-[0_2px_6px_rgb(0_0_0/0.95)] drop-shadow-[0_0_14px_rgb(0_0_0/0.9)]"
+                    />
+                    Em alta
+                  </span>
+                  <span>{`#${indice + 1}`}</span>
                 </span>
               </button>
             );
@@ -163,19 +184,18 @@ export default function CoverflowDeEmAlta({
         </div>
       </div>
 
-      {/* Altura mínima = a do conteúdo completo (pílula, título, alternativo,
-          sinopse, "Ler sinopse" e botão): sem ela a posição do que vem abaixo e
-          do próprio bloco mudaria conforme o título tenha ou não sinopse/alternativo.
-          Conteúdo alinhado ao topo, então a pílula nunca sai do lugar.
+      {/* Título e botões ficam logo abaixo do pôster, sobre o reflexo dele (o
+          `-webkit-box-reflect` de `.coverflow-capa` vaza pra fora da caixa do coverflow).
+          Altura mínima = título +
+          botões, pra o que vem abaixo não mudar de lugar entre títulos de 1 e 2 linhas.
           `items-center!`/`text-center` centralizam o bloco (que nasce alinhado à
           esquerda, como no hero). */}
-      <div aria-live="polite" className="min-h-[18.125rem]">
+      <div aria-live="polite" className="relative min-h-[8.5rem]">
         <ConteudoDeDestaque
           compacto
           item={atual}
-          rank={indiceAtual + 1}
           className="items-center! text-center"
-          aoAbrirSinopse={aoAbrirSinopse}
+          aoAbrirSinopse={aoAbrirDetalhes}
           aoMaterializar={aoAtivar}
           materializando={desabilitado}
         />
