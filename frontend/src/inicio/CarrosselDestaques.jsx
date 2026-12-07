@@ -16,6 +16,7 @@ import { ATRIBUTO_PAUSA_POR_MOUSE, useHoverAposFechar } from './useHoverAposFech
 import { usePrefersReducedMotion } from './usePrefersReducedMotion.js';
 import { traduzirGenero } from './generos.js';
 import BlocoConteudoHero from './BlocoConteudoHero.jsx';
+import BotaoMaisDetalhes from './BotaoMaisDetalhes.jsx';
 
 // Hero da home (estilo AnimeFire): banner full-width com imagem de fundo e
 // gradiente escuro, um destaque por vez, alimentado pelo feed
@@ -712,8 +713,9 @@ export default function CarrosselDestaques({
 // Bloco de conteúdo de um destaque do feed `em-alta` (pills → título →
 // sinopse → fatos → CTA) — fonte única do visual, usada pelo slide do carrossel
 // (esta página) e pelo Top 10 (`CoverflowDeEmAlta.jsx`). `compacto` é a
-// versão do Top 10: mesmos tamanhos de título, sinopse e botão, mas só o
-// essencial — só a pill de ranking (sem a de catálogo) e sem fatos.
+// versão do Top 10: o título e os botões "Assistir agora"/"Mais detalhes" — sem título
+// alternativo, sinopse nem fatos (a sinopse mora atrás do "Mais detalhes"); a pill de
+// ranking o Top 10 desenha por conta própria, sobre o pôster (`rank` fica em 0).
 // O que muda de um uso pro outro entra por prop: `className` (posição),
 // `aoAbrirSinopse`, `aoMaterializar`/`materializando` (CTA de item fora do
 // catálogo) e `rank` (pill "#N em alta"; ≤ 0 não mostra). Handlers extras
@@ -751,7 +753,25 @@ export function ConteudoDeDestaque({
   // `mt-8` extra (além do `gap-4` do esqueleto) só na versão cheia — pedido
   // explícito do usuário pra afastar o CTA dos fatos logo acima. Direto aqui,
   // não em `CLASSE_BOTAO_HERO`, pra não afetar os outros usos da constante.
-  const classeCta = `${CLASSE_BOTAO_HERO} ${compacto ? 'mt-1' : 'mt-8'}`;
+  const classeCta = `${CLASSE_BOTAO_HERO} ${compacto ? '' : 'mt-8'}`;
+
+  const botaoPrincipal = catalogado ? (
+    <Link to={`/anime/${item.anime_id}`} aria-label={`${titulo} — assistir agora`} className={classeCta}>
+      <IconePlay width={20} height={20} fill="currentColor" />
+      Assistir agora
+    </Link>
+  ) : (
+    <button
+      type="button"
+      onClick={() => aoMaterializar(item)}
+      disabled={materializando}
+      aria-label={materializando ? undefined : `Adicionar ${titulo} ao catálogo`}
+      className={classeCta}
+    >
+      <IconePlay width={20} height={20} fill="currentColor" />
+      {materializando ? 'Adicionando…' : 'Adicionar ao Catálogo'}
+    </button>
+  );
 
   return (
     <BlocoConteudoHero
@@ -782,12 +802,9 @@ export function ConteudoDeDestaque({
         </h3>
       }
       tituloSecundario={
-        mostrarAlternativo && (
-          <p
-            className={`text-lg font-bold text-ink-muted sm:text-xl xl:text-2xl ${
-              compacto ? 'max-w-3xl truncate' : 'line-clamp-1'
-            }`}
-          >
+        mostrarAlternativo &&
+        !compacto && (
+          <p className="line-clamp-1 text-lg font-bold text-ink-muted sm:text-xl xl:text-2xl">
             {tituloAlternativo}
           </p>
         )
@@ -796,7 +813,8 @@ export function ConteudoDeDestaque({
       // abaixo de `sm` porque no mobile o slide é curto demais e a sinopse
       // empurraria o CTA pra fora (a página do anime não tem esse limite — o
       // hero dela cresce).
-      sinopse={item.sinopse}
+      // No Top 10 a sinopse mora atrás do "Mais detalhes" (bloco mais limpo).
+      sinopse={compacto ? null : item.sinopse}
       ocultarSinopseNoMobile
       // O botão só aparece se o `line-clamp` cortou texto (decisão do
       // `BlocoConteudoHero`); no carrossel só o slide ativo é focável (`inert`
@@ -840,26 +858,13 @@ export function ConteudoDeDestaque({
         )
       }
       cta={
-        catalogado ? (
-          <Link
-            to={`/anime/${item.anime_id}`}
-            aria-label={`${titulo} — assistir agora`}
-            className={classeCta}
-          >
-            <IconePlay width={20} height={20} fill="currentColor" />
-            Assistir agora
-          </Link>
+        compacto ? (
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
+            {botaoPrincipal}
+            <BotaoMaisDetalhes item={item} aoAbrirDetalhes={aoAbrirSinopse} />
+          </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => aoMaterializar(item)}
-            disabled={materializando}
-            aria-label={materializando ? undefined : `Adicionar ${titulo} ao catálogo`}
-            className={classeCta}
-          >
-            <IconePlay width={20} height={20} fill="currentColor" />
-            {materializando ? 'Adicionando…' : 'Adicionar ao Catálogo'}
-          </button>
+          botaoPrincipal
         )
       }
     />

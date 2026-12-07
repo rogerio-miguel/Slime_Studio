@@ -193,6 +193,12 @@ html::-webkit-scrollbar {
     opacity 0.4s,
     filter 0.4s;
 }
+/* Ranking do pôster: só o central (`--a` = 0) o mostra; a opacidade transiciona, então
+   ele some enquanto o pôster desliza pro lado e aparece no que chega ao centro. */
+.coverflow-ranking {
+  opacity: max(0, calc(1 - var(--a)));
+  transition: opacity 0.4s;
+}
 .coverflow-item[data-fora] {
   opacity: 0;
   pointer-events: none;
@@ -223,7 +229,8 @@ html::-webkit-scrollbar {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .coverflow-item {
+  .coverflow-item,
+  .coverflow-ranking {
     transition: none;
   }
   .coverflow-brilho {
@@ -564,4 +571,78 @@ dialog.sinopse-ilha::backdrop {
   .crossfade-sai {
     animation: none;
   }
+}
+
+/* ---- Início (inicio3d/) ---------------------------------------------------- */
+
+/* Revelação no scroll sem JS: o elemento entra na tela já animando. Só onde há
+   `animation-timeline: view()` (Chromium, Safari 26); o resto vê o conteúdo parado. */
+@keyframes revelar {
+  from {
+    opacity: 0;
+    transform: translateY(2.5rem) scale(0.97);
+    filter: blur(8px);
+  }
+}
+@supports (animation-timeline: view()) {
+  .revelar {
+    animation: revelar linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .revelar {
+      animation: none;
+    }
+  }
+}
+
+/* Peças de texto do hero (`data-mascara`, inicio3d/TextoDoDestaque.jsx). Duas
+   variáveis comandam a opacidade, ambas escritas pelo HeroImersivo sem passar pelo
+   React: `--m` é a troca de destaque (a gosma cobrindo/revelando a peça) e `--s` é a
+   saída por scroll (a gosma subindo e engolindo). A camada nova nasce com `--m: 0`. */
+[data-mascara] {
+  opacity: calc(var(--m, 1) * var(--s, 1));
+}
+.camada-entrando [data-mascara],
+.camada-entrando [data-reticencias] {
+  --m: 0;
+}
+/* Setas e pontos do hero somem rápido no começo da saída; passada a metade da gosma
+   nada do hero deve ser clicável por baixo do preto. */
+.hero-controles {
+  opacity: max(0, calc(1 - var(--saida, 0) * 2.2));
+}
+[data-saindo] .hero-controles * {
+  pointer-events: none;
+}
+/* Peça do hero ou da folha ainda sumindo/aparecendo pela gosma: não recebe clique. */
+[data-bloqueado],
+[data-bloqueado] * {
+  pointer-events: none !important;
+}
+
+/* Folha do hero (inicio3d/folgaDoHero.js): a área de seções fica PARADA na tela enquanto o
+   hero é engolido — o empurrão `translateY` cancela a rolagem durante a folga — e depois
+   rola normalmente. Sem pronta (hero ainda carregando) nem ativa (gosma abaixo da metade)
+   nada nela — nem a própria caixa, que cobre o hero — recebe o mouse, senão bloquearia
+   o hero por baixo (parallax, botões, setas e bolinhas). */
+@keyframes folha-fixa {
+  to {
+    transform: translateY(var(--folga-do-hero));
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .folha-fixa {
+    animation: folha-fixa linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 var(--folga-do-hero);
+  }
+}
+.folha-fixa:not([data-pronta]) {
+  opacity: 0;
+}
+.folha-fixa:not([data-ativa]),
+.folha-fixa:not([data-ativa]) * {
+  pointer-events: none !important;
 }

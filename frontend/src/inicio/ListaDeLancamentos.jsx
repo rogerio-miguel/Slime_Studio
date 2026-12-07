@@ -40,7 +40,7 @@ function rotuloRelativo(data) {
   return rotuloDoDia(data);
 }
 
-// Cards antes do "Mostrar mais" (só os de hoje; 4 linhas em duas colunas).
+// Cards antes do "Mostrar mais" (só os de hoje; duas linhas de quatro no desktop).
 const LIMITE_INICIAL_DA_LISTA = 8;
 
 // Item sem horário (feed persistido de antes do campo existir) não conta como
@@ -75,13 +75,13 @@ function agruparPorDia(itens) {
 // logo/texto sobreposto; no hover da linha entra um play no centro e o glow
 // ambiente (`BrilhoDaCapa`, a mesma receita do hover dos cards de pôster). Decorativa
 // (`aria-hidden`): o título ao lado é o nome acessível.
-function MiniaturaDeLancamento({ item }) {
+function MiniaturaDeLancamento({ item, hora, relativo }) {
   const arte = item.banner_com_titulo_url || item.banner_url;
   const brilho = arte || item.capa_url;
   return (
-    <span aria-hidden="true" className="relative aspect-video w-36 shrink-0 sm:w-48">
+    <span aria-hidden="true" className="relative aspect-video w-full">
       {brilho && <BrilhoDaCapa capa={brilho} classeAspecto="aspect-video" />}
-      <span className="absolute inset-0 overflow-hidden rounded-lg bg-surface">
+      <span className="absolute inset-0 overflow-hidden rounded-2xl bg-surface">
         {arte ? (
           <img src={arte} alt="" loading="lazy" className="h-full w-full object-cover" />
         ) : (
@@ -105,14 +105,26 @@ function MiniaturaDeLancamento({ item }) {
         <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover/linha:opacity-100 group-focus-visible/linha:opacity-100 motion-reduce:transition-none">
           <Play className="h-9 w-9 fill-white text-white drop-shadow-[0_2px_6px_rgb(0_0_0/0.7)]" />
         </span>
+        {/* Tags por cima da miniatura: episódio à esquerda, horário à direita. */}
+        {item.episodio_lancado != null && (
+          <span className="absolute left-2 top-2 rounded-2xl bg-neon px-3 py-1.5 text-xs font-extrabold tabular-nums text-on-neon">
+            EP.{item.episodio_lancado}
+          </span>
+        )}
+        {hora && (
+          <span className="absolute right-2 top-2 rounded-2xl bg-black/65 px-3 py-1.5 text-xs font-bold tabular-nums text-white backdrop-blur-sm">
+            {hora}
+            {relativo && <span className="ml-1.5 text-white/70">{relativo}</span>}
+          </span>
+        )}
       </span>
     </span>
   );
 }
 
 // "Acabou de sair": os episódios mais recentes separados POR DIA (Hoje, Ontem,
-// Segunda-feira...). Cada dia é uma faixa: o rótulo do dia (com data e contagem) em cima, uma barra de largura total e, abaixo, os cards horizontais — miniatura 16:9, nome,
-// gêneros, EP e a HORA. Propositalmente sem pôster em coluna: logo abaixo do Top 10
+// Segunda-feira...). Cada dia é uma faixa: o rótulo do dia (com data e contagem) em cima, uma barra de largura total e, abaixo, uma grade de cards verticais: miniatura 16:9 com as tags de EP e HORA por cima e, embaixo, nome, gêneros e
+// a marca "No catálogo". Propositalmente sem pôster em coluna: logo abaixo do Top 10
 // (coverflow de pôsteres) um segundo bloco de pôsteres pareceria repetido.
 // `episodio_lancado_em` é o instante real em que o episódio foi ao ar
 // (`AiringSchedule.airingAt` da AniList), então dia e hora são exatos, não estimados.
@@ -147,7 +159,7 @@ export default function ListaDeLancamentos({ itens, chaveDoItem, aoAtivar, desab
               aria-hidden="true"
               className={`mb-4 mt-3 block h-1 w-10 rounded-full ${hoje ? 'bg-neon' : 'bg-white/25'}`}
             />
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul className="grid gap-x-5 gap-y-6 sm:grid-cols-2 xl:grid-cols-4">
               {grupo.itens.map((item) => {
                 const generos = (item.generos ?? []).slice(0, 2).map(traduzirGenero).join(' · ');
                 const instante = item.episodio_lancado_em ? new Date(item.episodio_lancado_em) : null;
@@ -160,43 +172,21 @@ export default function ListaDeLancamentos({ itens, chaveDoItem, aoAtivar, desab
                       item={item}
                       aoAtivar={() => aoAtivar(item)}
                       desabilitado={desabilitado}
-                      className="group/linha group/card flex w-full items-center gap-4 rounded-2xl p-2.5 pr-5"
+                      className="group/linha group/card flex w-full flex-col gap-3 rounded-2xl p-2.5"
                     >
-                      <MiniaturaDeLancamento item={item} />
-                      <span className="flex min-w-0 grow flex-col items-start justify-center gap-1.5">
+                      <MiniaturaDeLancamento item={item} hora={hora} relativo={relativo} />
+                      <span className="flex min-w-0 flex-col items-start gap-1.5">
                         <span className="line-clamp-2 text-base font-bold text-white sm:text-lg">
                           {item.titulo_romaji}
                         </span>
                         {generos && <span className="text-sm text-ink-muted font-bold">{generos}</span>}
-                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          {item.episodio_lancado != null && (
-                            <span className="rounded-md bg-neon-soft px-2 py-0.5 text-xs font-extrabold tabular-nums text-neon-claro">
-                              EP.{item.episodio_lancado}
-                            </span>
-                          )}
-                          {item.anime_id != null && (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-white">
-                              <IconeSalvar preenchido className="h-4 w-4 shrink-0" />
-                              No catálogo
-                            </span>
-                          )}
-                        </span>
-                      </span>
-                      {hora && (
-                        <span
-                          className="flex shrink-0 flex-col items-end"
-                          aria-label={`Horário: ${hora}${relativo ? `, ${relativo}` : ''}`}
-                        >
-                          <span aria-hidden="true" className="text-xl font-extrabold tabular-nums text-white">
-                            {hora}
+                        {item.anime_id != null && (
+                          <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-white">
+                            <IconeSalvar preenchido className="h-4 w-4 shrink-0" />
+                            No catálogo
                           </span>
-                          {relativo && (
-                            <span aria-hidden="true" className="text-xs font-bold text-ink-muted">
-                              {relativo}
-                            </span>
-                          )}
-                        </span>
-                      )}
+                        )}
+                      </span>
                     </AtivadorDeAnime>
                   </li>
                 );

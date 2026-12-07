@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ErroDeApi } from '../api/cliente.js';
 import {
@@ -21,7 +21,6 @@ import { useStatusDeCapturaIlha } from '../hooks/useStatusDeCapturaIlha.js';
 // DestaquePrincipal desativado temporariamente (pivot de produto, Fase 4) —
 // o arquivo continua em inicio/DestaquePrincipal.jsx, não é código morto,
 // só não é renderizado por enquanto.
-import CarrosselDestaques from '../inicio/CarrosselDestaques.jsx';
 import CartaoDeEstreia from '../inicio/CartaoDeEstreia.jsx';
 import FileiraDeCards from '../inicio/FileiraDeCards.jsx';
 import {
@@ -36,19 +35,30 @@ import CoverflowDeEmAlta from '../inicio/CoverflowDeEmAlta.jsx';
 import SecaoDaHome from '../inicio/SecaoDaHome.jsx';
 import SlotDoDiaDeEstreia from '../inicio/SlotDoDiaDeEstreia.jsx';
 import { usePrefersReducedMotion } from '../inicio/usePrefersReducedMotion.js';
+import ChamadaFinal from '../inicio3d/ChamadaFinal.jsx';
+import {
+  ALTURA_DO_HERO_COM_FOLGA,
+  ESTILO_DA_FOLHA,
+  rolagemParaSecao,
+} from '../inicio3d/folgaDoHero.js';
+import { useFolhaDoHero } from '../inicio3d/useFolhaDoHero.js';
 import EstadoComMascote from '../components/mascote/EstadoComMascote.jsx';
 import BotaoDeEstado from '../components/mascote/BotaoDeEstado.jsx';
+
+// Lazy: o hero traz a lib 3D (three), que não precisa estar no bundle de entrada —
+// o espaço dele já é reservado pelo `Suspense` abaixo, então a página não pula.
+const HeroImersivo = lazy(() => import('../inicio3d/HeroImersivo.jsx'));
 
 const LIMITE_PROXIMAS_ESTREIAS = 20;
 const INTERVALO_NOVOS_LANCAMENTOS_MS = 2 * 60 * 1000;
 
-// Rota "/" — interface principal do streaming: navbar + carrossel hero
+// Rota "/" — interface principal do streaming: navbar + hero imersivo (WebGL)
 // "Destaques da temporada" seguido das fileiras horizontais. A introdução
 // cinematográfica por vídeo (CenarioDeEntrada.jsx, useIntroPorVideo.js) foi
 // removida a pedido do usuário (2026-09-15) — a página renderiza direto, sem
 // fase de reveal.
 //
-// Conteúdo (branch `!buscando`): o carrossel hero seguido de 4 seções
+// Conteúdo (branch `!buscando`): o hero seguido de 4 seções
 // principais, nesta ordem — "Continue de onde parou", "Top 10 em alta"
 // (coverflow), "Acabou de sair" e "Próximas estreias" (redesenho de 2026-10-07;
 // Top 10 e "Acabou de sair" trocaram de lugar em 2026-10-10 e voltaram em
@@ -196,14 +206,13 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
   // gênero — `fileirasPorGenero`, ainda exportada de fileiras.js — saíram da
   // Home; vão pra uma página própria.)
   const top10 = useMemo(() => topDaTemporada(emAlta.dados ?? []), [emAlta.dados]);
-  // O carrossel sorteia só do que sobra depois do Top 10 (que vem logo abaixo
-  // dele): o mesmo título não aparece nos dois. Feed com no máximo 10 itens não
-  // tem "sobra" — aí o carrossel usa o feed inteiro em vez de sumir.
-  const itensDoCarrossel = useMemo(() => {
+  // O hero sorteia só do que sobra depois do Top 10 (que vem logo abaixo dele): o
+  // mesmo título não aparece nos dois. Feed com no máximo 10 itens não tem "sobra" —
+  // aí o hero usa o feed inteiro em vez de sumir.
+  const itensDoHero = useMemo(() => {
     const feed = emAlta.dados ?? [];
     return feed.length > top10.length ? feed.slice(top10.length) : feed;
   }, [emAlta.dados, top10]);
-  const rankingInicialDoCarrossel = itensDoCarrossel === emAlta.dados ? 0 : top10.length;
 
   // Captura disparada pelo ramo `capturavel` de `CartaoContinuarAssistindo`
   // (nunca capturado ou recaptura de `LIBERADO`/`FALHOU`) — mesmo
@@ -307,13 +316,13 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
     definirErro: setErroMaterializacao,
   } = materializacao;
 
-  // Sinopse completa aberta pelo carrossel (inicio/CarrosselDestaques.jsx): vive
+  // Sinopse completa aberta pelo hero (inicio3d/HeroImersivo.jsx): vive
   // aqui, e não nele, porque o painel é da ilha da navbar (BarraDeNavegacao.jsx),
-  // irmã do carrossel. `porPonteiro` = aberta por mouse/toque.
+  // irmã do hero. `porPonteiro` = aberta por mouse/toque.
   const [sinopseNaIlha, setSinopseNaIlha] = useState(null);
   const aoFecharSinopse = useCallback(() => {
     // O dialog devolve o foco ao botão que o abriu; aberto por mouse/toque, isso
-    // deixaria a <section> do carrossel "com foco dentro".
+    // deixaria a <section> do hero "com foco dentro".
     if (sinopseNaIlha?.porPonteiro) document.activeElement?.blur();
     setSinopseNaIlha(null);
   }, [sinopseNaIlha]);
@@ -446,6 +455,11 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
   const intersecoesSecaoRef = useRef(new Map());
   const [secaoAtual, setSecaoAtual] = useState(null);
   const movimentoReduzidoSecoes = usePrefersReducedMotion();
+  // O hero fica fixo e engolido pela gosma enquanto a primeira seção aparece parada atrás
+  // dele (inicio3d/folgaDoHero.js). Só com o hero na tela e sem movimento reduzido.
+  const folhaAtiva =
+    !movimentoReduzidoSecoes && !buscando && !emAlta.carregando && !emAlta.erro && (emAlta.dados ?? []).length > 0;
+  const { folhaRef, aoSaida } = useFolhaDoHero();
 
   const aoMudarSecao = useCallback(
     (valor) => {
@@ -453,10 +467,12 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
       if (!elemento) return;
       // Offset fixo (não mede a navbar em runtime): `h-20` (80px) da navbar
       // + respiro — mesma ordem de grandeza do `pt-22` do `<main>` abaixo.
-      const topo = elemento.getBoundingClientRect().top + window.scrollY - 100;
+      const topo = folhaAtiva
+        ? rolagemParaSecao(elemento)
+        : elemento.getBoundingClientRect().top + window.scrollY - 100;
       window.scrollTo({ top: topo, behavior: movimentoReduzidoSecoes ? 'auto' : 'smooth' });
     },
-    [movimentoReduzidoSecoes]
+    [movimentoReduzidoSecoes, folhaAtiva]
   );
 
   // Fileiras horizontais da home NA ORDEM em que aparecem, cada uma já como
@@ -469,7 +485,7 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
   // coverflow casa com o banner do hero e fecha a vitrine). Do mais pessoal ao
   // mais geral, e dentro do geral do "agora" pro "em breve". O Top 10 sai do
   // mesmo feed do hero (`em-alta`), então o carrossel exclui os títulos dele
-  // (`itensDoCarrossel`) pra não repetir. Cada uma tem título grande
+  // (`itensDoHero`) pra não repetir. Cada uma tem título grande
   // (`SecaoDaHome`, ou `destaque` na `FileiraDeCards` do "continuar").
   // Posição de cada estreia dentro do seu dia (`primeiro`/`ultimo`) pra
   // `SlotDoDiaDeEstreia` desenhar a marca do dia acima dos cards.
@@ -529,7 +545,7 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
             <CoverflowDeEmAlta
               itens={top10}
               chaveDoItem={chaveDoItemDoFeed}
-              aoAbrirSinopse={setSinopseNaIlha}
+              aoAbrirDetalhes={setSinopseNaIlha}
               aoAtivar={materializarEIrPara}
               desabilitado={chaveEmMaterializacao != null}
             />
@@ -736,7 +752,7 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
               // enquanto a página está no topo... aparece atrás da navbar").
               // Sem isso o banner começava abaixo da faixa da navbar, como
               // uma seção separada — não é o layout de referência (AnimeFire).
-              // Sem padding horizontal nem `max-w` de propósito — o carrossel
+              // Sem padding horizontal nem `max-w` de propósito — o hero
               // é full-bleed (encosta nas bordas da viewport); os estados de
               // carregando/erro do feed seguem na coluna `max-w-6xl`.
               // Sem `-mb-*` (2026-10-07, pedido do usuário): o carrossel ocupa a
@@ -745,14 +761,23 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
               // do hero (padrão AnimeFire). O respiro até a primeira seção vem
               // do `pt-12` do <div> das fileiras abaixo.
               <section className="-mt-22">
-                <CarrosselDestaques
-                  itens={itensDoCarrossel}
-                  rankingInicial={rankingInicialDoCarrossel}
-                  aoMaterializar={materializarEIrPara}
-                  materializando={chaveEmMaterializacao != null}
-                  aoAbrirSinopse={setSinopseNaIlha}
-                  sinopseAberta={sinopseNaIlha != null}
-                />
+                <Suspense
+                  fallback={
+                    <div
+                      className="min-h-[560px]"
+                      style={{ height: folhaAtiva ? ALTURA_DO_HERO_COM_FOLGA : '100svh' }}
+                    />
+                  }
+                >
+                  <HeroImersivo
+                    itens={itensDoHero}
+                    aoMaterializar={materializarEIrPara}
+                    materializando={chaveEmMaterializacao != null}
+                    aoAbrirDetalhes={setSinopseNaIlha}
+                    painelAberto={sinopseNaIlha != null}
+                    aoSaida={aoSaida}
+                  />
+                </Suspense>
               </section>
             )}
 
@@ -776,8 +801,16 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
                 `space-y-10`/`pb-20` e o `pt-22` do <main> já dão respiro. */}
             {/* `pt-12`: respiro entre o fim do hero (tela cheia, sem peek da
                 primeira seção) e o título grande da primeira seção. */}
-            <div className="relative z-10 space-y-14 pb-20 pt-4">
+            <div
+              ref={folhaRef}
+              className={`relative z-10 space-y-14 pb-0 pt-4 ${folhaAtiva ? 'folha-fixa' : ''}`}
+              // Com o hero fixo (sem movimento reduzido), as seções ficam PARADAS atrás da
+              // gosma durante a saída por scroll e só então rolam (inicio3d/folgaDoHero.js).
+              style={folhaAtiva ? ESTILO_DA_FOLHA : undefined}
+            >
               {fileirasDaHome.map((fileira) => fileira.node)}
+              {/* Fecho da página: leva ao catálogo local e à descoberta. */}
+              <ChamadaFinal />
             </div>
 
           </>

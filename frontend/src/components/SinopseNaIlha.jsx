@@ -56,13 +56,18 @@ function dividirEmFrases(texto, lidos) {
   return partes;
 }
 
-// Miolo da sinopse (rótulo, títulos e frases entrando uma a uma), igual no
-// dialog e dentro da cápsula.
-export function ConteudoDaSinopse({ titulo, tituloSecundario, sinopse, lidos }) {
+// Miolo do painel (rótulo, títulos, fatos e sinopse com frases entrando uma a uma),
+// igual no dialog e dentro da cápsula. Sem `detalhes` é só a sinopse (Página do Anime);
+// com eles vira a ficha do título: linha de rótulo/valor (quebra se não couber) entre os
+// títulos e o texto.
+export function ConteudoDaSinopse({ titulo, tituloSecundario, sinopse, lidos, detalhes }) {
   const frases = useMemo(() => dividirEmFrases(sinopse ?? '', lidos ?? 0), [sinopse, lidos]);
+  const comDetalhes = detalhes?.length > 0;
   return (
     <div className="px-6 pb-8 pt-6 sm:px-9 sm:pb-10 sm:pt-8">
-      <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-ink-muted">Sinopse</p>
+      <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-ink-muted">
+        {comDetalhes ? 'Detalhes' : 'Sinopse'}
+      </p>
       <h2
         id="titulo-sinopse-ilha"
         className={`text-xl font-extrabold sm:text-3xl ${tituloSecundario ? 'mb-1' : 'mb-5'}`}
@@ -71,6 +76,21 @@ export function ConteudoDaSinopse({ titulo, tituloSecundario, sinopse, lidos }) 
       </h2>
       {tituloSecundario && (
         <p className="mb-5 text-base font-bold text-ink-muted sm:text-lg">{tituloSecundario}</p>
+      )}
+      {comDetalhes && (
+        <dl className="mb-7 flex flex-wrap gap-x-6 gap-y-4">
+          {detalhes.map((detalhe) => (
+            <div key={detalhe.rotulo}>
+              <dt className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">
+                {detalhe.rotulo}
+              </dt>
+              <dd className="text-sm font-bold text-white">{detalhe.valor}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {comDetalhes && sinopse && (
+        <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-ink-muted">Sinopse</p>
       )}
       {/* Mesmo peso e cor da sinopse do hero (`font-bold text-ink-muted`,
           inicio/BlocoConteudoHero.jsx e inicio/DestaqueGrande.jsx), só em
@@ -90,7 +110,15 @@ export function ConteudoDaSinopse({ titulo, tituloSecundario, sinopse, lidos }) 
   );
 }
 
-export default function SinopseNaIlha({ aberta, titulo, tituloSecundario, sinopse, lidos, aoFechar }) {
+export default function SinopseNaIlha({
+  aberta,
+  titulo,
+  tituloSecundario,
+  sinopse,
+  lidos,
+  detalhes,
+  aoFechar,
+}) {
   const dialogRef = useRef(null);
   const conteudoRef = useRef(null);
   const temporizadorFecharRef = useRef(null);
@@ -168,6 +196,7 @@ export default function SinopseNaIlha({ aberta, titulo, tituloSecundario, sinops
           tituloSecundario={tituloSecundario}
           sinopse={sinopse}
           lidos={lidos}
+          detalhes={detalhes}
         />
       </div>
     </dialog>

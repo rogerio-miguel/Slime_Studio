@@ -36,6 +36,7 @@ export default function RegiaoDaSinopse({ painel, sinopse }) {
             tituloSecundario={sinopse?.tituloSecundario}
             sinopse={sinopse?.texto}
             lidos={sinopse?.lidos}
+            detalhes={sinopse?.detalhes}
           />
         </div>
       </div>
