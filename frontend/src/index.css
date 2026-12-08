@@ -616,6 +616,79 @@ dialog.sinopse-ilha::backdrop {
 [data-saindo] .hero-controles * {
   pointer-events: none;
 }
+/* Botões do hero que só aparecem com o mouse no bloco de texto (`acoesAoPassarOMouse`,
+   inicio3d/TextoDoDestaque.jsx). Ocupam o espaço o tempo todo (só opacidade e um deslize):
+   o bloco não pula e a medição das peças da gosma continua valendo. Sem mouse (toque) ficam
+   sempre à mostra, e o teclado os revela por `:focus-visible` (ver abaixo). */
+@media (hover: hover) {
+  /* Em repouso, título e fatos descem pro lugar onde os botões ficariam (altura do
+     botão primário + gaps, por breakpoint: h-11/h-12/h-14 em CarrosselDestaques.jsx);
+     com o mouse eles sobem e os botões entram embaixo. Só o conteúdo se move: a caixa do
+     bloco não muda, então o ponteiro não "perde" o hover quando o título sobe. */
+  .texto-sobe-ao-revelar {
+    --descida: 4rem;
+    transform: translateY(var(--descida));
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @media (min-width: 40rem) {
+    .texto-sobe-ao-revelar {
+      --descida: 4.25rem;
+    }
+  }
+  @media (min-width: 64rem) {
+    .texto-sobe-ao-revelar {
+      --descida: 4.75rem;
+    }
+  }
+  /* Página do anime: o único botão é o "Mais detalhes" pequeno (h-10/h-11/h-12 em
+     inicio/BotaoMaisDetalhes.jsx), então a faixa reservada é menor que a da Início. */
+  .texto-sobe-ao-revelar[data-sozinho] {
+    --descida: 3.75rem;
+  }
+  @media (min-width: 40rem) {
+    .texto-sobe-ao-revelar[data-sozinho] {
+      --descida: 4rem;
+    }
+  }
+  @media (min-width: 64rem) {
+    .texto-sobe-ao-revelar[data-sozinho] {
+      --descida: 4.25rem;
+    }
+  }
+  .acoes-ao-passar-o-mouse {
+    opacity: 0;
+    transform: translateY(0.5rem);
+    transition:
+      opacity 0.25s ease,
+      transform 0.25s ease;
+  }
+  /* Revela com o mouse no bloco, ou com foco de TECLADO num dos botões. Não é
+     `:focus-within` de propósito: a página do anime foca o <h1> ao montar (useFocoAoMontar),
+     e isso mostraria os botões já na entrada. `data-revelado`: forçado por quem usa (painel
+     de detalhes aberto): o painel tira o mouse e o foco do bloco, e sem isto ele voltaria
+     ao repouso por baixo do painel. */
+  .texto-com-acoes-ao-passar-o-mouse:hover .texto-sobe-ao-revelar,
+  .texto-com-acoes-ao-passar-o-mouse:has(.acoes-ao-passar-o-mouse :focus-visible) .texto-sobe-ao-revelar,
+  .texto-com-acoes-ao-passar-o-mouse[data-revelado] .texto-sobe-ao-revelar {
+    transform: none;
+  }
+  .texto-com-acoes-ao-passar-o-mouse:hover .acoes-ao-passar-o-mouse,
+  .texto-com-acoes-ao-passar-o-mouse:has(.acoes-ao-passar-o-mouse :focus-visible) .acoes-ao-passar-o-mouse,
+  .texto-com-acoes-ao-passar-o-mouse[data-revelado] .acoes-ao-passar-o-mouse {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0.08s;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: reduce) {
+  .texto-sobe-ao-revelar,
+  .acoes-ao-passar-o-mouse {
+    transition: none;
+  }
+  .acoes-ao-passar-o-mouse {
+    transform: none;
+  }
+}
 /* Peça do hero ou da folha ainda sumindo/aparecendo pela gosma: não recebe clique. */
 [data-bloqueado],
 [data-bloqueado] * {
