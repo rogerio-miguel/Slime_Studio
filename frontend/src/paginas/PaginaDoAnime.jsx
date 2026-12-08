@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ErroDeApi } from '../api/cliente.js';
 import {
@@ -26,23 +35,18 @@ import { useFocoAoMontar } from '../hooks/useFocoAoMontar.js';
 import { useMaterializarAnime } from '../hooks/useMaterializarAnime.js';
 import { useSeletorDeBanner } from '../hooks/useSeletorDeBanner.js';
 import { useStatusDeCapturaIlha } from '../hooks/useStatusDeCapturaIlha.js';
-import BlocoConteudoHero from '../inicio/BlocoConteudoHero.jsx';
-import {
-  ALTURA_DA_ARTE,
-  GRADIENTE_DO_HERO,
-  imagemEmAltaResolucao,
-  textoProximoEpisodio,
-} from '../inicio/CarrosselDestaques.jsx';
 import FileiraDeCards from '../inicio/FileiraDeCards.jsx';
 import { chaveDoItemDoFeed } from '../inicio/fileiras.js';
 import { textoDeProximaTemporada, tituloBaseDeTemporada } from '../inicio/franquia.js';
-import { traduzirGenero } from '../inicio/generos.js';
 import SecaoDaHome from '../inicio/SecaoDaHome.jsx';
 import { PADDING_TITULO } from '../inicio/tamanhoDeCard.js';
 import { ArrowDownUp } from 'lucide-react';
 import { usePreferencia } from '../player/hooks/usePreferencia.js';
 import EstadoComMascote from '../components/mascote/EstadoComMascote.jsx';
 import BotaoDeEstado from '../components/mascote/BotaoDeEstado.jsx';
+
+// Lazy: o hero traz a lib 3D (three), fora do bundle de entrada.
+const HeroDoAnime = lazy(() => import('../inicio3d/HeroDoAnime.jsx'));
 
 // Rótulo legível de `versaoAtiva`/`Episodio.versao` — inclui 'desconhecida'
 // (fonte NAO_DIFERENCIADA, o backend nunca finge saber qual versão foi
@@ -149,7 +153,6 @@ export default function PaginaDoAnime({ jobsPorEpisodio, snapshotId }) {
   const { id } = useParams();
   const animeId = Number(id);
   const navigate = useNavigate();
-  const focoTitulo = useFocoAoMontar(id);
 
   // Navegação client-side não reseta o scroll como um carregamento de página
   // real faria — sem isto, a página do anime herda o scroll de onde o usuário
@@ -168,6 +171,9 @@ export default function PaginaDoAnime({ jobsPorEpisodio, snapshotId }) {
     recarregar: recarregarAnime,
   } = useRecurso(() => obterAnime(animeId), [animeId]);
   const animeNaoEncontrado = erroAnime instanceof ErroDeApi && erroAnime.status === 404;
+  // O <h1> só existe depois que o anime carrega (o hero fica sem texto até lá): o foco
+  // espera esse momento, e refaz ao trocar de anime pela rota.
+  const focoTitulo = useFocoAoMontar(anime && !animeNaoEncontrado ? id : null);
 
   // Chave 'episodios' (invalidacao.js): recarrega sozinho quando
   // `marcarAssistido`/`marcarTodosAssistidos`/`salvarProgresso`/
@@ -272,10 +278,16 @@ export default function PaginaDoAnime({ jobsPorEpisodio, snapshotId }) {
   const ordemInvertida = ordemArmazenada === 'desc';
 
   const [confirmandoRemocao, setConfirmandoRemocao] = useState(false);
-  // Sinopse completa aberta (painel da ilha: components/SinopseNaIlha.jsx, via
-  // `sinopse` de BarraDeNavegacao). `{ lidos }` quando aberta (caracteres que o
-  // hero já mostrava), `null` fechada.
+  // Painel "Mais detalhes" aberto (components/SinopseNaIlha.jsx, via `sinopse` de
+  // BarraDeNavegacao): o objeto que o botão do hero monta (inicio/BotaoMaisDetalhes.jsx),
+  // `null` fechado.
   const [sinopseEmFoco, setSinopseEmFoco] = useState(null);
+  const aoFecharSinopse = useCallback(() => {
+    // O dialog devolve o foco ao botão que abriu o painel; aberto por mouse/toque,
+    // isso deixaria um contorno de foco no botão.
+    if (sinopseEmFoco?.porPonteiro) document.activeElement?.blur();
+    setSinopseEmFoco(null);
+  }, [sinopseEmFoco]);
   const [removendo, setRemovendo] = useState(false);
   const [erroRemocao, setErroRemocao] = useState(null);
 
@@ -565,12 +577,6 @@ export default function PaginaDoAnime({ jobsPorEpisodio, snapshotId }) {
   }, [linhas]);
   const tudoAssistido = totalNumerado > 0 && pendentes === 0;
 
-  // Dados derivados do bloco de conteúdo do hero. `fatos` é a ficha da OBRA
-  // ("ano / gêneros / próximo episódio"), mesmo formato do carrossel da Home; os
-  // gêneros (`generosTraduzidos`) são até 3, traduzidos por `traduzirGenero`.
-  // `AnimeDetalheSaida` não expõe nota/rating — por isso não há fato de rating,
-  // ao contrário do AnimeFire. Rótulo da versão via `ROTULO_VERSAO` (mesmo mapa
-  // usado por LinhaDeEpisodio.jsx pra exibir a versão).
   // Título do H1 — quando a franquia tem 2+ temporadas catalogadas, o marcador
   // de temporada sai do título (o seletor de temporada logo abaixo já diz "qual
   // temporada"); `tituloBaseDeTemporada` cobre inclusive o número solto no fim
@@ -592,16 +598,9 @@ export default function PaginaDoAnime({ jobsPorEpisodio, snapshotId }) {
     tituloInglesAjustado && tituloInglesAjustado !== tituloExibicao
       ? tituloInglesAjustado
       : null;
-  const generosTraduzidos = (anime?.generos ?? []).slice(0, 3).map((g) => traduzirGenero(g));
   const avisoProximaTemporada = textoDeProximaTemporada(anime?.proxima_temporada);
-  const proximoEpisodio = anime ? textoProximoEpisodio(anime) : null;
-  const fatos = [
-    anime?.ano != null ? { rotulo: 'Ano', valor: String(anime.ano) } : null,
-    generosTraduzidos.length > 0 ? { rotulo: 'Gêneros', valor: generosTraduzidos.join(', ') } : null,
-    proximoEpisodio ? { rotulo: 'Próximo episódio', valor: proximoEpisodio } : null,
-  ].filter(Boolean);
   // Fonte e versão ativas — dado de reprodução, não da obra: mora na barra de
-  // controles (junto do menu com "Trocar fonte"), não nos fatos do hero. A
+  // controles (junto do menu com "Trocar fonte"), não na linha de fatos do hero. A
   // fonte só aparece depois que a listagem remota resolve.
   const fonteEVersao = [
     nomeDaFonte(remotos.dados?.dominio),
@@ -843,17 +842,7 @@ export default function PaginaDoAnime({ jobsPorEpisodio, snapshotId }) {
           mensagem a cápsula mostra quando mais de uma está ativa: ver
           hooks/useFilaDaIlha.js. */}
       <BarraDeNavegacao
-        sinopse={
-          sinopseEmFoco
-            ? {
-                titulo: tituloExibicao ?? anime?.titulo ?? '',
-                tituloSecundario,
-                texto: anime?.sinopse,
-                lidos: sinopseEmFoco.lidos,
-                aoFechar: () => setSinopseEmFoco(null),
-              }
-            : null
-        }
+        sinopse={sinopseEmFoco && { ...sinopseEmFoco, aoFechar: aoFecharSinopse }}
         gerenciar={
           confirmandoRemocao
             ? {
@@ -889,8 +878,8 @@ export default function PaginaDoAnime({ jobsPorEpisodio, snapshotId }) {
           Disney+, porque a grade de episódios em modo grade tem sombra
           própria no pôster que "precisava" do cinza pra aparecer; a sombra
           continua lá, só deixou de ditar o fundo da página). É a MESMA cor em
-          que o gradiente do hero (`GRADIENTE_DO_HERO` abaixo, sobre `#000`) se dissolve
-          sem emenda — mudar um sem o outro reabre a costura visível que
+          que a base do hero (`ESCURECIMENTO` em inicio3d/HeroDoAnime.jsx, até `#000`) se
+          dissolve sem emenda — mudar um sem o outro reabre a costura visível que
           motivou trocar `GRADIENTE_HERO`/`GRADIENTE_HERO_SEM_BANNER` de
           constante fixa pra função parametrizada por cor (ver
           inicio/CarrosselDestaques.jsx), hoje chamada com o MESMO `'#000'` nos
@@ -902,151 +891,27 @@ export default function PaginaDoAnime({ jobsPorEpisodio, snapshotId }) {
           de episódio alinharem com as fileiras/grades do resto do app em
           qualquer viewport. */}
       <main className="min-h-screen bg-black pb-16 pt-24">
-        {/* Hero full-bleed estilo AnimeFire (https://animefire.io/anime/…) —
-            é o cartão de visita da página: a arte horizontal do anime cobre
-            100% da largura. Bloco de conteúdo (pills → título → sinopse →
-            fatos, um bloco só — pedido explícito do usuário pra juntar o que
-            antes eram dois blocos separados) ancorado embaixo-à-esquerda
-            sobre a arte. Sinopse com `line-clamp-3` (via `BlocoConteudoHero`)
-            de propósito: o bloco vive DENTRO deste `<header>` de altura fixa
-            (`h-svh`, `overflow-hidden`) — sem limitar a sinopse, uma sinopse
-            longa estouraria a altura reservada pelo `pb-*` abaixo e ou
-            cobriria a grade que espia sob o gradiente, ou seria cortada pelo
-            `overflow-hidden` de um jeito imprevisível. Com o clamp, a altura
-            do bloco tem um teto conhecido, e o `pb-*` reservado (abaixo) é
-            confiável pra QUALQUER anime — sem ele, um `-mb-*` fixo de peek
-            teria que crescer até valores gigantes e instáveis por anime
-            (tipo `-mb-120`) pra sobrar espaço pra grade espiar. O seletor de
-            temporada mora na barra de ações abaixo do hero (ao lado de
-            "Trocar fonte"), não aqui. Sem pôster e sem layout de duas
-            colunas: o "capa de um lado / texto do outro" do Disney+ saiu.
-            Altura `h-svh min-h-[480px]` — MESMA geometria do slide do
-            carrossel (inicio/CarrosselDestaques.jsx), pedido explícito do
-            usuário (antes era `min-h-[76svh]`, próprio desta página). Sem
-            fallback "sem banner" (pedido explícito): anime catalogado sem
-            `banner_path` (raro — Kitsu, ou AniList sem `bannerImage`) fica só
-            com o gradiente sobre `bg-surface`, sem textura de capa borrada —
-            o carrossel da Home ainda trata esse caso (`semBanner`) porque lá
-            é comum (feed inteiro, não um anime catalogado específico). Full-
-            bleed de graça (o `<main>` não tem mais `px`); `-mt-24` cancela o
-            `pt-24` do <main> pra a arte subir por baixo da navbar
-            fixa/transparente. `-mb-32`: MESMO peek do carrossel da Home
-            (paginas/Inicio.jsx) — com o hero ocupando a viewport inteira
-            (`h-svh`), a margem negativa puxa a barra de ações + topo da grade
-            de episódios pra dentro do fade da base do hero, deixando-os
-            "espiar" sob o gradiente em vez de começar só depois da dobra.
-            Pré-requisito pro conteúdo puxado não sumir atrás da arte/gradiente
-            (`absolute`, pintam depois): o wrapper logo abaixo tem
-            `relative z-10` — mesmo mecanismo do bloco de fileiras da Home.
-            `flex flex-col justify-end`: o bloco de conteúdo vive no rodapé e
-            o <header> cresce (não corta) se a sinopse empurrar — dentro do
-            teto que o clamp já garante. */}
-        <header className="relative -mt-24 -mb-32 flex h-svh min-h-[480px] flex-col justify-end bg-surface">
-          {/* Camada de arte, MESMO tratamento do slide do carrossel da Home
-              (inicio/CarrosselDestaques.jsx, padrão Crunchyroll): 16:9 da
-              largura, ancorada no topo e SEM recorte embaixo (o <header> não
-              tem `overflow-hidden`) — vaza por trás da barra de ações/grade
-              que o `-mb-32` já puxa pra cima. O overlay `transparent 50% →
-              #000 100%` cobre a altura TOTAL da arte, não só a do hero, mais a
-              faixa escura à esquerda atrás do texto. Sem banner a camada fica
-              na altura do hero, pra o fade fechar no preto na borda dele.
-              `imagemEmAltaResolucao` sobe o backdrop do TMDB de w1280 pra
-              `original` (w1280 sob `object-cover` num hero >=1920px é upscale
-              visível); URL de outra origem passa intacta. `object-top`: o
-              `object-cover` centralizado cortaria a cabeça dos personagens. */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0"
-            style={{
-              height: seletorDeBanner.urlDaPrevia || anime?.banner_path ? ALTURA_DA_ARTE : '100%',
-            }}
-          >
-            {(seletorDeBanner.urlDaPrevia || anime?.banner_path) && (
-              <img
-                src={seletorDeBanner.urlDaPrevia ?? imagemEmAltaResolucao(anime.banner_path)}
-                alt=""
-                className="absolute inset-0 h-full w-full object-cover object-top"
-              />
-            )}
-            <div className="absolute inset-0" style={{ background: GRADIENTE_DO_HERO }} />
-          </div>
-
-          {/* Bloco de conteúdo — esqueleto compartilhado com o carrossel da
-              Home (inicio/BlocoConteudoHero.jsx: pills → título/subtítulo →
-              sinopse → metaExtra). Usa os slots `sinopse` (clamp embutido no
-              componente) e `metaExtra` (fatos rotulados — "Ano"/"Gêneros"/
-              "Próximo episódio" — em vez do `meta` de linha única com "•" que o
-              esqueleto também aceita; o rótulo por fato é o formato já
-              adotado no resto da página). `relative` pra pintar acima da arte
-              e do gradiente (ambos `absolute` e antes no DOM). `pt-24`
-              reserva respiro no topo pro gradiente. `pb-10 sm:pb-14
-              lg:pb-[18vh] xl:pb-[20vh]`: viewport-relative de propósito (não
-              rem fixo) — cresce com a altura da tela, então acompanha o teto
-              de altura do bloco (título+subtítulo+sinopse em 3 linhas+fatos)
-              em vez de precisar de um valor mágico por breakpoint. Precisa
-              ficar ACIMA de 8rem (o `-mb-32` do <header>, peek da barra de
-              ações/grade, ver acima) senão o texto fica coberto pelo
-              conteúdo puxado pra cima (bug antigo, já visto com `pb-8`). O
-              aviso de estreia da próxima temporada (`avisoProximaTemporada`)
-              SAIU daqui — mora ao lado do seletor de temporada, na barra de
-              controles abaixo (pedido do usuário, 2026-09-21). */}
-          <BlocoConteudoHero
-            className="relative pb-10 pt-24 sm:pb-14 lg:pb-[18vh] xl:pb-[20vh]"
-            // `<h1>` espelha o `<h3>` do carrossel: `text-2xl→sm:4xl→lg:5xl`,
-            // `font-extrabold`, `line-clamp-2`, `lg:leading-[1.2]` — só que
-            // focável (`ref`/`tabIndex=-1`, foco ao montar/trocar de anime).
-            titulo={
-              <h1
-                ref={focoTitulo}
-                tabIndex={-1}
-                className="mb-1 line-clamp-2 max-w-4xl text-2xl font-extrabold text-white outline-none sm:text-4xl lg:text-5xl lg:leading-[1.2]"
-              >
-                {tituloExibicao ?? `Anime #${animeId}`}
-              </h1>
-            }
-            // Espelha a linha alternativa do carrossel (`line-clamp-1 text-lg
-            // font-bold`).
-            tituloSecundario={
-              tituloSecundario && (
-                <p className="line-clamp-1 max-w-4xl text-lg font-bold text-ink-muted sm:text-xl xl:text-2xl">
-                  {tituloSecundario}
-                </p>
-              )
-            }
-            // Sinopse com o `line-clamp-3` embutido do esqueleto — teto de
-            // altura que faz o `pb-*` acima ser confiável (ver comentário do
-            // <header>). `!animeNaoEncontrado` some com ela quando o anime foi
-            // removido do catálogo.
-            sinopse={!animeNaoEncontrado ? anime?.sinopse : null}
-            // O botão só aparece se o `line-clamp` cortou texto (decisão do
-            // `BlocoConteudoHero`); abre a sinopse inteira em modo foco.
-            acaoSinopse={(lidos) => (
-              <button
-                type="button"
-                onClick={() => setSinopseEmFoco({ lidos })}
-                aria-haspopup="dialog"
-                className="-mt-0.5 inline-flex min-h-9 cursor-pointer items-center text-sm font-bold text-neon outline-none transition-colors hover:text-white focus-visible:underline"
-              >
-                Ler sinopse completa
-              </button>
-            )}
-            metaExtra={
-              fatos.length > 0 &&
-              !animeNaoEncontrado && (
-                <div className="flex flex-wrap gap-6">
-                  {fatos.map((fato) => (
-                    <div key={fato.rotulo} className="flex flex-col gap-0.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">
-                        {fato.rotulo}
-                      </span>
-                      <span className="text-sm font-bold text-white sm:text-base">{fato.valor}</span>
-                    </div>
-                  ))}
-                </div>
-              )
-            }
+        {/* Hero imersivo — a MESMA cena e o MESMO bloco de texto do hero da Início
+            (inicio3d/HeroDoAnime.jsx): banner com parallax do ponteiro (ou capa em
+            cartão 3D sem banner), título, linha de fatos e "Mais detalhes", que abre a
+            sinopse completa na ilha da navbar. Um destaque só, sem carrossel. Ocupa a
+            viewport e o `-mb-32` do próprio hero puxa a barra de controles + topo da
+            lista de episódios pra dentro do fade da base ("peek"); o wrapper logo
+            abaixo tem `relative z-10` pra eles pintarem acima da arte. `lazy`: traz a
+            lib 3D (three), que não precisa estar no bundle de entrada; o `Suspense`
+            reserva a altura do hero pra a página não pular. A prévia do "Trocar
+            banner" (`urlDaPrevia`) troca a arte ao vivo. */}
+        <Suspense fallback={<div className="-mb-32 -mt-24 h-svh min-h-[560px] bg-black" />}>
+          <HeroDoAnime
+            anime={animeNaoEncontrado ? null : anime}
+            titulo={tituloExibicao ?? `Anime #${animeId}`}
+            tituloSecundario={tituloSecundario}
+            urlDaPrevia={seletorDeBanner.urlDaPrevia}
+            aoAbrirDetalhes={setSinopseEmFoco}
+            painelAberto={sinopseEmFoco != null}
+            refDoTitulo={focoTitulo}
           />
-        </header>
+        </Suspense>
 
         {/* Conteúdo abaixo do hero (erros, avisos de carregamento, barra de
             controles, grade/lista de episódios). O gutter lateral vem daqui —

@@ -13,9 +13,25 @@ void main() {
 }
 `;
 
+// Dissolução da base no preto da página (só a página do anime liga; `escala` 0 desliga).
+// `v` é 0 na base e 1 no topo. A curva é uma gaussiana (preto total na base, cauda longa e
+// suave pra cima): ao contrário de um degradê com fim definido, ela não tem um ponto onde o
+// escurecimento "começa", e é esse ponto que o olho enxerga como uma borda. `escala` é a
+// distância (fração da altura) em que sobra ~37% do preto; a ~2x ela já é imperceptível.
+// Feita aqui, e não em CSS sobre o canvas, pra acontecer ANTES da quantização de 8 bits e
+// escalar o grão junto: degradê CSS sobre arte escura forma degraus, e o grão do shader
+// funciona como dithering.
+const FADE_DA_BASE = /* glsl */ `
+float fadeDaBase(float v, float escala) {
+  float x = v / max(escala, 0.0001);
+  return escala > 0.0 ? exp(-x * x) : 0.0;
+}
+`;
+
 export const FRAGMENTO_FUNDO = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
+${FADE_DA_BASE}
 
 uniform sampler2D uTexA;
 uniform sampler2D uTexB;
@@ -32,6 +48,7 @@ uniform float uDesfoqueB;
 uniform vec3  uCorA;
 uniform vec3  uCorB;
 uniform vec3  uNeon;
+uniform float uFadeBase;    // altura (0..1) da dissolução da base no preto; 0 = desligada
 
 // Hash sem sin(): o texto em DOM recalcula esta máscara em JS (mascaraDaTroca.js) e um
 // sin() de 32 bits na GPU não bateria com o de 64 bits da CPU. Manter os dois iguais.
@@ -147,6 +164,8 @@ void main() {
 
   // Grão fino, sem vinheta (pedido do usuário); o escurecimento atrás do texto é CSS (HeroImersivo).
   cor +=(grao(uv * 900.0 + fract(uTempo)) - 0.5) * 0.035;
+  // Depois do grão: na base o preto é exato (igual ao da página), sem ruído sobrando.
+  cor *= 1.0 - fadeDaBase(uv.y, uFadeBase);
 
   // Saída por scroll: a mesma gosma sobe de baixo pra cima e engole a arte até o preto
   // da página, com a borda acesa em neon. O texto em DOM replica este campo em JS
@@ -174,12 +193,14 @@ export const FRAGMENTO_CARTAO = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 varying vec3 vNormal;
-
+${FADE_DA_BASE}
 uniform sampler2D uCapa;
 uniform vec2  uPonteiro;
 uniform float uOpacidade;
 uniform float uAspecto;   // largura / altura do cartão
 uniform vec3  uNeon;
+uniform float uFadeBase;
+uniform vec2  uResolucao; // tamanho do canvas em pixels do buffer (pra achar a altura na tela)
 
 float caixaArredondada(vec2 p, vec2 meia, float raio) {
   vec2 q = abs(p) - meia + raio;
@@ -209,7 +230,8 @@ void main() {
   cor = mix(cor, vec3(1.0), aro * 0.35);
   cor += uNeon * smoothstep(-0.05, 0.0, d) * 0.08;
 
-  gl_FragColor = vec4(cor, forma * uOpacidade);
+  float sombra = fadeDaBase(gl_FragCoord.y / uResolucao.y, uFadeBase);
+  gl_FragColor = vec4(cor, forma * uOpacidade * (1.0 - sombra));
 }
 `;
 
@@ -217,11 +239,15 @@ void main() {
 export const FRAGMENTO_HALO = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
+${FADE_DA_BASE}
 uniform vec3 uCor;
 uniform float uOpacidade;
+uniform float uFadeBase;
+uniform vec2 uResolucao;
 void main() {
   float d = distance(vUv, vec2(0.5)) * 2.0;
   float a = pow(max(1.0 - d, 0.0), 2.2) * 0.65 * uOpacidade;
+  a *= 1.0 - fadeDaBase(gl_FragCoord.y / uResolucao.y, uFadeBase);
   gl_FragColor = vec4(uCor, a);
 }
 `;

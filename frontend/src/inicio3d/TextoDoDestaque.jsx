@@ -13,6 +13,19 @@ export default function TextoDoDestaque({
   aoMaterializar,
   materializando,
   aoAbrirDetalhes,
+  // Página do anime: o botão primário some (os episódios estão logo abaixo) e o <h1>
+  // recebe o foco ao montar (`refDoTitulo`, hooks/useFocoAoMontar.js).
+  semAcaoPrincipal = false,
+  // Página do anime: visual mais leve — até 3 gêneros, fatos em cinza de apoio (o título
+  // fica sozinho em destaque) e botão sem borda. A Início segue com o visual cheio.
+  enxuto = false,
+  // Início: título e fatos sempre à vista; os botões só aparecem com o mouse no bloco (ou
+  // com foco de teclado). Em tela de toque ficam sempre visíveis.
+  acoesAoPassarOMouse = false,
+  // Painel de detalhes aberto: mantém o bloco no estado revelado (texto no alto, botões à
+  // vista) mesmo sem mouse nem foco nele.
+  revelado = false,
+  refDoTitulo,
   className,
   ...propsDoContainer
 }) {
@@ -22,20 +35,34 @@ export default function TextoDoDestaque({
   // Uma linha só, sem rótulos: ano · todos os gêneros · próximo episódio.
   const fatos = [
     item.ano_estreia != null && String(item.ano_estreia),
-    ...(item.generos ?? []).map(traduzirGenero),
+    ...(item.generos ?? []).slice(0, enxuto ? 3 : undefined).map(traduzirGenero),
     proximoEpisodio,
   ].filter(Boolean);
 
   return (
-    <div className={`flex flex-col items-start gap-4 ${className ?? ''}`} {...propsDoContainer}>
+    <div
+      className={`flex flex-col items-start gap-4 ${
+        acoesAoPassarOMouse ? 'texto-com-acoes-ao-passar-o-mouse' : ''
+      } ${className ?? ''}`}
+      data-revelado={revelado ? '' : undefined}
+      {...propsDoContainer}
+    >
+      {/* Título e fatos num grupo só: com `acoesAoPassarOMouse` ele desce em repouso (pro
+          lugar dos botões escondidos) e sobe quando os botões aparecem (index.css). */}
+      <div
+        className={`flex flex-col items-start gap-4 ${acoesAoPassarOMouse ? 'texto-sobe-ao-revelar' : ''}`}
+        data-sozinho={semAcaoPrincipal ? '' : undefined}
+      >
       {/* As reticências do `line-clamp` são pintadas com `color` (não com o preenchimento) do
           trecho onde o texto é cortado, e as palavras herdam a do <h1>. Por isso as palavras
           pintam com `-webkit-text-fill-color` branco sólido e `color` só vale pras reticências:
           `data-reticencias` faz o HeroImersivo ligar o alfa dela à máscara da última palavra
           visível — senão elas apareceriam antes e sumiriam depois do texto. */}
       <h1
+        ref={refDoTitulo}
+        tabIndex={refDoTitulo ? -1 : undefined}
         data-reticencias=""
-        className="line-clamp-2 text-2xl font-extrabold [color:rgb(255_255_255/calc(var(--m,1)*var(--s,1)))] drop-shadow-[0_4px_24px_rgb(0_0_0/0.6)] sm:text-4xl lg:text-5xl lg:leading-[1.2]"
+        className="line-clamp-2 outline-none text-2xl font-extrabold [color:rgb(255_255_255/calc(var(--m,1)*var(--s,1)))] drop-shadow-[0_4px_24px_rgb(0_0_0/0.6)] sm:text-4xl lg:text-5xl lg:leading-[1.2]"
       >
         {titulo.split(' ').map((palavra, i) => (
           <span key={`${palavra}-${i}`}>
@@ -47,12 +74,28 @@ export default function TextoDoDestaque({
       </h1>
 
       {fatos.length > 0 && (
-        <p data-mascara="" className="text-sm font-bold text-white sm:text-base">
+        <p
+          data-mascara=""
+          className={`text-sm sm:text-base ${
+            enxuto ? 'font-medium text-white/75 drop-shadow-[0_2px_12px_rgb(0_0_0/0.6)]' : 'font-bold text-white'
+          }`}
+        >
           {fatos.join(' · ')}
         </p>
       )}
+      </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      <div
+        // `lg:flex-nowrap lg:w-max`: com os dois botões do mesmo tamanho o par é mais largo
+        // que a área útil do bloco (42vw menos o padding), e sem isso ou o "Mais detalhes"
+        // caía pra uma 2ª linha ou os botões encolhiam e o texto quebrava dentro deles. Em
+        // linha única e na largura natural, a linha só transborda alguns px do padding, e a
+        // altura reservada pra descida do texto (index.css) continua valendo.
+        className={`flex flex-wrap items-center gap-3 lg:w-max lg:flex-nowrap ${enxuto ? 'mt-1' : 'mt-4'} ${
+          acoesAoPassarOMouse ? 'acoes-ao-passar-o-mouse' : ''
+        }`}
+      >
+        {!semAcaoPrincipal && (
         <span data-mascara="">
           {catalogado ? (
             <Link
@@ -76,8 +119,9 @@ export default function TextoDoDestaque({
             </button>
           )}
         </span>
+        )}
         <span data-mascara="">
-          <BotaoMaisDetalhes item={item} aoAbrirDetalhes={aoAbrirDetalhes} />
+          <BotaoMaisDetalhes item={item} aoAbrirDetalhes={aoAbrirDetalhes} sozinho={semAcaoPrincipal} />
         </span>
       </div>
     </div>

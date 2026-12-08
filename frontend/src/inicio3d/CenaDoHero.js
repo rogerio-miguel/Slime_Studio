@@ -93,13 +93,19 @@ function lerCorNeon() {
 //
 // Modo `estatico` (prefers-reduced-motion): sem laço contínuo, sem
 // ponteiro e troca instantânea — desenha só quando algo muda.
+// `fadeDaBase`: alcance (fração da altura) da dissolução da base no preto da página, no
+// próprio shader (ver `fadeDaBase` em shaders.js); 0 desliga (a Início não usa).
 export class CenaDoHero {
-  constructor(canvas, { estatico = false } = {}) {
+  constructor(canvas, { estatico = false, fadeDaBase = 0 } = {}) {
     // Lança se o navegador não tem WebGL; quem chama cai no fallback em <img>.
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.canvas = canvas;
     this.estatico = estatico;
+    this.fadeDaBase = fadeDaBase;
+    // Tamanho do buffer de desenho em pixels: o cartão e o halo (camada da frente) acham
+    // a altura na tela por `gl_FragCoord`, então precisam dele pra dissolver junto do fundo.
+    this.resolucao = new Vector2(1, 1);
     this.visivel = true;
     this.destruido = false;
     this.rafId = 0;
@@ -165,6 +171,7 @@ export class CenaDoHero {
         uCorA: { value: new Color(COR_PADRAO) },
         uCorB: { value: new Color(COR_PADRAO) },
         uNeon: { value: this.neon },
+        uFadeBase: { value: this.fadeDaBase },
       },
     });
     this.cenaFundo.add(new Mesh(new PlaneGeometry(2, 2), this.materialFundo));
@@ -188,6 +195,8 @@ export class CenaDoHero {
         uOpacidade: { value: 0 },
         uAspecto: { value: 2 / 3 },
         uNeon: { value: this.neon },
+        uFadeBase: { value: this.fadeDaBase },
+        uResolucao: { value: this.resolucao },
       },
     });
     this.cartao = new Mesh(new PlaneGeometry(1, 1), this.materialDoCartao);
@@ -198,7 +207,12 @@ export class CenaDoHero {
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      uniforms: { uCor: { value: new Color(COR_PADRAO) }, uOpacidade: { value: 0 } },
+      uniforms: {
+        uCor: { value: new Color(COR_PADRAO) },
+        uOpacidade: { value: 0 },
+        uFadeBase: { value: this.fadeDaBase },
+        uResolucao: { value: this.resolucao },
+      },
     });
     this.halo = new Mesh(new PlaneGeometry(1, 1), this.materialDoHalo);
     this.halo.position.z = -0.4;
@@ -391,6 +405,7 @@ export class CenaDoHero {
     const proporcao = Math.min(window.devicePixelRatio || 1, 1.5);
     this.renderer.setPixelRatio(proporcao);
     this.renderer.setSize(largura, altura, false);
+    this.renderer.getDrawingBufferSize(this.resolucao);
 
     const aspecto = largura / altura;
     this.materialFundo.uniforms.uAspectoTela.value = aspecto;

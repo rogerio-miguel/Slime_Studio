@@ -5,10 +5,11 @@ import { recorteVisivelDoCarrossel } from '../inicio/janelaDeDestaques.js';
 import { ATRIBUTO_PAUSA_POR_MOUSE, useHoverAposFechar } from '../inicio/useHoverAposFechar.js';
 import { usePrefersReducedMotion } from '../inicio/usePrefersReducedMotion.js';
 import { EVENTO_SAIDA_DO_HERO } from '../hooks/useScrollDaNavbar.js';
-import { CenaDoHero, DURACAO_DA_TROCA_MS } from './CenaDoHero.js';
+import { DURACAO_DA_TROCA_MS } from './CenaDoHero.js';
 import { FOLGA_DA_SAIDA_SVH } from './folgaDoHero.js';
 import { mascaraDaSaida, mascaraDaTroca } from './mascaraDaTroca.js';
 import TextoDoDestaque from './TextoDoDestaque.jsx';
+import { useCenaDoHero } from './useCenaDoHero.js';
 
 const INTERVALO_MS = 9000;
 const SEM_ITENS = [];
@@ -81,11 +82,10 @@ export default function HeroImersivo({
   const folgaRef = useRef(null);
   const secaoRef = useRef(null);
   const canvasRef = useRef(null);
-  const cenaRef = useRef(null);
   const camadasRef = useRef(new Map());
   const alvosRef = useRef(null);
   const movimentoReduzido = usePrefersReducedMotion();
-  const [semWebgl, setSemWebgl] = useState(false);
+  const { cenaRef, semWebgl, naTela } = useCenaDoHero(canvasRef, movimentoReduzido);
   const [indice, setIndice] = useState(0);
   const [par, setPar] = useState({ de: 0, para: null });
   // Destaque que a pílula e a barra marcam: muda no MEIO da gosma (ver `aoMeio`), não no fim.
@@ -93,7 +93,6 @@ export default function HeroImersivo({
   // O texto só aparece junto com a primeira arte (antes disso o canvas está preto).
   const [primeiraArtePronta, setPrimeiraArtePronta] = useState(false);
   const [pausado, setPausado] = useState(false);
-  const [naTela, setNaTela] = useState(true);
   // Já rolou o bastante pra gosma de saída ter começado: o auto-avanço espera.
   const [emSaida, setEmSaida] = useState(false);
 
@@ -178,7 +177,7 @@ export default function HeroImersivo({
     setEmSaida(saida > 0.02);
     if (cenaRef.current) cenaRef.current.definirSaida(saida);
     else atualizarDomDaSaida(saida, 0);
-  }, [atualizarDomDaSaida]);
+  }, [cenaRef, atualizarDomDaSaida]);
 
   useEffect(() => {
     if (movimentoReduzido) return undefined;
@@ -208,19 +207,12 @@ export default function HeroImersivo({
     if (movimentoReduzido) return;
     const cena = cenaRef.current;
     atualizarDomDaSaida(cena?.saida ?? saidaAlvoRef.current, cena?.tempo ?? 0);
-  }, [de, para, movimentoReduzido, atualizarDomDaSaida]);
+  }, [cenaRef, de, para, movimentoReduzido, atualizarDomDaSaida]);
 
+  // Liga a cena (criada por `useCenaDoHero`) à saída por scroll.
   useEffect(() => {
-    const canvas = canvasRef.current;
-    let cena;
-    try {
-      cena = new CenaDoHero(canvas, { estatico: movimentoReduzido });
-    } catch (erro) {
-      console.warn('WebGL indisponível — hero em modo estático.', erro);
-      setSemWebgl(true);
-      return undefined;
-    }
-    cenaRef.current = cena;
+    const cena = cenaRef.current;
+    if (!cena) return;
     // Assenta já na posição de rolagem atual (página aberta com scroll restaurado).
     cena.saida = saidaAlvoRef.current;
     cena.definirSaida(saidaAlvoRef.current);
@@ -228,21 +220,7 @@ export default function HeroImersivo({
     if (!movimentoReduzido) {
       cena.aoQuadroDaSaida = ({ saida, tempo }) => atualizarDomDaSaida(saida, tempo);
     }
-    const observadorDeTamanho = new ResizeObserver(() => cena.redimensionar());
-    observadorDeTamanho.observe(canvas);
-    // Fora da tela o laço de desenho para: o hero é só o topo da página.
-    const observadorDeVisibilidade = new IntersectionObserver(([entrada]) => {
-      cena.definirVisivel(entrada.isIntersecting);
-      setNaTela(entrada.isIntersecting);
-    });
-    observadorDeVisibilidade.observe(canvas);
-    return () => {
-      observadorDeTamanho.disconnect();
-      observadorDeVisibilidade.disconnect();
-      cena.destruir();
-      cenaRef.current = null;
-    };
-  }, [movimentoReduzido, atualizarDomDaSaida]);
+  }, [cenaRef, semWebgl, movimentoReduzido, atualizarDomDaSaida]);
 
   // Entrega o destaque pedido à cena e já aquece a arte do próximo, pra a troca por
   // gosma não esperar download. O texto acompanha pelos ganchos da cena.
@@ -277,7 +255,7 @@ export default function HeroImersivo({
     return () => {
       cancelado = true;
     };
-  }, [destaques, ativo, total, movimentoReduzido, aplicarMascara]);
+  }, [cenaRef, destaques, ativo, total, movimentoReduzido, aplicarMascara]);
 
   // Com o painel de detalhes aberto o painel cobre a área e o mouse "sai"; ao fechar, reavalia.
   useHoverAposFechar(Boolean(painelAberto), setPausado);
@@ -402,9 +380,12 @@ export default function HeroImersivo({
             aoMaterializar={aoMaterializar}
             materializando={materializando}
             aoAbrirDetalhes={aoAbrirDetalhes}
+            enxuto
+            acoesAoPassarOMouse
+            revelado={Boolean(painelAberto)}
             aria-hidden={emTroca && i === de ? 'true' : undefined}
             {...pausarComMouse}
-            className={`absolute inset-x-0 bottom-20 max-w-[92%] px-[3.7%] sm:max-w-[70%] lg:bottom-[14vh] lg:max-w-[42vw] ${
+            className={`absolute inset-x-0 bottom-20 max-w-[92%] px-[3.7%] sm:max-w-[70%] lg:bottom-[11vh] lg:max-w-[42vw] ${
               primeiraArtePronta || semWebgl ? '' : 'invisible'
             } ${emTroca ? 'pointer-events-none' : ''} ${i === para ? 'camada-entrando' : ''}`}
           />
