@@ -40,6 +40,7 @@ import {
   ALTURA_DO_HERO_COM_FOLGA,
   ESTILO_DA_FOLHA,
   rolagemParaSecao,
+  SAIDA_POR_SCROLL,
 } from '../inicio3d/folgaDoHero.js';
 import { useFolhaDoHero } from '../inicio3d/useFolhaDoHero.js';
 import EstadoComMascote from '../components/mascote/EstadoComMascote.jsx';
@@ -458,6 +459,7 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
   // O hero fica fixo e engolido pela gosma enquanto a primeira seção aparece parada atrás
   // dele (inicio3d/folgaDoHero.js). Só com o hero na tela e sem movimento reduzido.
   const folhaAtiva =
+    SAIDA_POR_SCROLL &&
     !movimentoReduzidoSecoes && !buscando && !emAlta.carregando && !emAlta.erro && (emAlta.dados ?? []).length > 0;
   const { folhaRef, aoSaida } = useFolhaDoHero();
 

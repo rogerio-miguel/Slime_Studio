@@ -2,9 +2,10 @@
 // espaço de cor (NoColorSpace) e o resultado sai cru: o canvas já é sRGB, então
 // nada aqui passa por `colorspace_fragment`.
 
-// Plano de fundo em tela cheia: banner do destaque atual com parallax, troca por
-// "gosma" (limiar sobre ruído fractal, com borda luminosa na cor neon) entre dois
-// destaques, aberração cromática leve e vinheta.
+// Plano de fundo em tela cheia: banner do destaque atual com parallax, troca entre dois
+// destaques por crossfade e saída por scroll em que a arte vira página de mangá (papel branco,
+// contornos pretos, sombras em hachura) e a tinta inunda a tela até o preto da página,
+// aberração cromática leve e grão.
 export const VERTICE_FUNDO = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -35,10 +36,10 @@ ${FADE_DA_BASE}
 
 uniform sampler2D uTexA;
 uniform sampler2D uTexB;
-uniform float uProgresso;   // 0 = só A, 1 = só B
+uniform float uProgresso;   // 0 = só A, 1 = só B (crossfade)
 uniform float uTempo;
 uniform float uEntrada;     // 0..1, fade/zoom de entrada do primeiro destaque
-uniform float uSaida;       // 0..1, quanto o scroll já "engoliu" o hero (gosma subindo)
+uniform float uSaida;       // 0..1, quanto o scroll já virou o hero em mangá e o inundou de tinta
 uniform vec2  uPonteiro;    // -1..1, já suavizado
 uniform float uAspectoTela;
 uniform float uAspectoA;
@@ -50,38 +51,8 @@ uniform vec3  uCorB;
 uniform vec3  uNeon;
 uniform float uFadeBase;    // altura (0..1) da dissolução da base no preto; 0 = desligada
 
-// Hash sem sin(): o texto em DOM recalcula esta máscara em JS (mascaraDaTroca.js) e um
-// sin() de 32 bits na GPU não bateria com o de 64 bits da CPU. Manter os dois iguais.
-float hash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-
 float grao(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-
-float ruido(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-    u.y
-  );
-}
-
-float fbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 4; i++) {
-    v += a * ruido(p);
-    p = p * 2.03 + 11.7;
-    a *= 0.5;
-  }
-  return v;
 }
 
 // object-fit: cover centralizado, com zoom e deslocamento de parallax (fundo desfocado).
@@ -128,50 +99,81 @@ vec3 amostrar(sampler2D tex, vec2 uv, float aspecto, float desfoque, vec3 cor, f
   );
 }
 
+float luminancia(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+// Contornos da arte (diferença em cruz da luminância, passo d em uv): viram a tinta de
+// nanquim do mangá. O corpo só roda sob condição de uniforms, senão o mipmap automático
+// quebraria na fronteira do ramo.
+float contornosDaArte(sampler2D tex, vec2 uv, float aspecto, float zoom, vec2 desloc, vec2 d) {
+  float esq = luminancia(texture2D(tex, cobrirComoNoCarrossel(uv - vec2(d.x, 0.0), aspecto, zoom, desloc)).rgb);
+  float dir = luminancia(texture2D(tex, cobrirComoNoCarrossel(uv + vec2(d.x, 0.0), aspecto, zoom, desloc)).rgb);
+  float cima = luminancia(texture2D(tex, cobrirComoNoCarrossel(uv + vec2(0.0, d.y), aspecto, zoom, desloc)).rgb);
+  float baixo = luminancia(texture2D(tex, cobrirComoNoCarrossel(uv - vec2(0.0, d.y), aspecto, zoom, desloc)).rgb);
+  return smoothstep(0.05, 0.22, length(vec2(dir - esq, cima - baixo)));
+}
+
+// Faixa de hachura preta: t em 0..1 ao longo do período, w a largura (0..1) da parte preta.
+float hachura(float t, float w) {
+  return 1.0 - smoothstep(w - 0.06, w, t);
+}
+
 void main() {
   vec2 uv = vUv;
-  float ruidoDaTroca = fbm(uv * vec2(uAspectoTela, 1.0) * 2.2 + vec2(0.0, uTempo * 0.04));
+  float s = uSaida;
+  // uv por pixel da tela: dá o passo dos contornos e as coordenadas em pixels das hachuras
+  // sem precisar saber a resolução.
+  vec2 porPixel = vec2(abs(dFdx(uv.x)), abs(dFdy(uv.y)));
 
-  // A frente varre só a faixa onde o ruído de fato existe (~0.06 a 0.94): fora dela a
-  // troca ficaria parada, sem nada acontecendo na tela, no começo e no fim.
-  float limiar = mix(0.06, 0.94, uProgresso);
-  float mascaraB = 1.0 - smoothstep(limiar - 0.035, limiar + 0.035, ruidoDaTroca);
-  float borda = 1.0 - smoothstep(0.0, 0.05, abs(ruidoDaTroca - limiar));
-  borda *= step(0.001, uProgresso) * step(uProgresso, 0.999);
+  // Troca de destaque: crossfade simples, o mesmo do carrossel antes do hero WebGL
+  // (opacity em ease-in-out; o easing já vem em uProgresso). O texto em DOM acompanha
+  // pela mesma curva (mascaraDaTroca em mascaraDaTroca.js).
+  float mascaraB = uProgresso;
 
-  // Campo da saída por scroll (a gosma subindo e engolindo a arte): calculado aqui em cima
-  // porque a borda dele deforma a imagem igual à da troca de destaque.
-  float campo = 0.55 * fbm(uv * vec2(uAspectoTela, 1.0) * 1.6 + vec2(3.1, uTempo * 0.03)) + 0.45 * uv.y;
-  float limiarSaida = mix(-0.02, 0.95, uSaida);
-  float bordaSaida = (1.0 - smoothstep(0.0, 0.05, abs(campo - limiarSaida))) * step(0.001, uSaida) * step(uSaida, 0.999);
-
-  // A gosma também empurra os pixels perto da borda, como líquido se esticando — tanto a
-  // da troca de destaque quanto a da saída por scroll.
-  float tensao = sin(uProgresso * 3.14159265);
-  float tensaoSaida = sin(uSaida * 3.14159265);
-  vec2 empurrao = (vec2(ruido(uv * 5.0 + uTempo * 0.2), ruido(uv * 5.0 - 9.0)) - 0.5)
-    * 0.05 * (tensao * borda + tensaoSaida * bordaSaida);
-
-  float zoom = 1.07 - 0.07 * uEntrada + 0.06 * uSaida;
+  float zoom = 1.07 - 0.07 * uEntrada + 0.06 * s;
   vec2 desloc = uPonteiro * vec2(-0.012, 0.008);
-  float aberracao = 0.004 * length(uPonteiro) + 0.012 * max(tensao, tensaoSaida);
+  float aberracao = 0.004 * length(uPonteiro);
 
-  vec3 a = amostrar(uTexA, uv + empurrao, uAspectoA, uDesfoqueA, uCorA, zoom, desloc, aberracao);
-  vec3 b = amostrar(uTexB, uv + empurrao, uAspectoB, uDesfoqueB, uCorB, zoom, desloc, aberracao);
+  vec3 a = amostrar(uTexA, uv, uAspectoA, uDesfoqueA, uCorA, zoom, desloc, aberracao);
+  vec3 b = amostrar(uTexB, uv, uAspectoB, uDesfoqueB, uCorB, zoom, desloc, aberracao);
   vec3 cor = mix(a, b, mascaraB);
 
-  cor += uNeon * borda * 0.9;
+  // Saída por scroll: a arte vira página de mangá (papel branco, contorno preto, sombras
+  // em hachura diagonal) e a tinta vai engrossando, de baixo pra cima, até a tela ficar
+  // preta como a página. O texto em DOM acompanha pela inundação (mascaraDaTroca.js).
+  float mangaVisivel = smoothstep(0.0, 0.3, s);
+  if (s > 0.001) {
+    float traco = 0.0;
+    if (uDesfoqueA < 0.5) traco = contornosDaArte(uTexA, uv, uAspectoA, zoom, desloc, porPixel * 1.5);
+    if (uProgresso > 0.001) {
+      float tracoB = 0.0;
+      if (uDesfoqueB < 0.5) tracoB = contornosDaArte(uTexB, uv, uAspectoB, zoom, desloc, porPixel * 1.5);
+      traco = mix(traco, tracoB, mascaraB);
+    }
+
+    // Quanto da tinta já inundou aqui (0..1): sobe de baixo pra cima, com uma ondulação larga.
+    float altura = uv.y + 0.05 * sin(uv.x * uAspectoTela * 6.0 + 1.3);
+    float inundacao = clamp((s - 0.30 - 0.30 * altura) / 0.35, 0.0, 1.0);
+
+    // Tom da arte, com mais contraste, e a tinta comendo ele conforme inunda.
+    float tinta = smoothstep(0.06, 0.92, luminancia(cor)) * (1.0 - inundacao) * (1.0 - inundacao);
+    vec2 pixels = uv / porPixel;
+    float periodo = 7.0;
+    float preto1 = hachura(fract((pixels.x + pixels.y) / periodo), 1.0 - smoothstep(0.05, 0.75, tinta));
+    float preto2 = hachura(fract((pixels.x - pixels.y) / periodo), 1.0 - smoothstep(0.0, 0.3, tinta));
+    float solido = 1.0 - smoothstep(0.02, 0.1, tinta);
+    float preto = max(max(preto1, preto2), max(solido, clamp(traco * 1.3, 0.0, 1.0)));
+
+    // Papel levemente quente; a tinta é preto puro, igual ao fundo da página.
+    cor = mix(cor, vec3(0.97, 0.965, 0.95) * (1.0 - preto), mangaVisivel);
+  }
 
   // Grão fino, sem vinheta (pedido do usuário); o escurecimento atrás do texto é CSS (HeroImersivo).
-  cor +=(grao(uv * 900.0 + fract(uTempo)) - 0.5) * 0.035;
+  // No mangá o papel fica limpo, sem grão.
+  cor +=(grao(uv * 900.0 + fract(uTempo)) - 0.5) * 0.035 * (1.0 - mangaVisivel);
   // Depois do grão: na base o preto é exato (igual ao da página), sem ruído sobrando.
   cor *= 1.0 - fadeDaBase(uv.y, uFadeBase);
-
-  // Saída por scroll: a mesma gosma sobe de baixo pra cima e engole a arte até o preto
-  // da página, com a borda acesa em neon. O texto em DOM replica este campo em JS
-  // (mascaraDaSaida em mascaraDaTroca.js): manter os dois iguais.
-  float coberto = 1.0 - smoothstep(limiarSaida - 0.03, limiarSaida + 0.03, campo);
-  cor = mix(cor, vec3(0.0), coberto) + uNeon * bordaSaida * 0.9;
 
   gl_FragColor = vec4(cor * uEntrada, 1.0);
 }

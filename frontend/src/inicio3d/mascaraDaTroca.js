@@ -1,71 +1,36 @@
-// Porte em JS da máscara da troca por "gosma" de `FRAGMENTO_FUNDO` (shaders.js): dado um
-// ponto da tela, diz se a arte NOVA já o cobriu (1) ou se ainda é a antiga (0). O texto
-// em DOM usa isso pra sumir/aparecer exatamente quando a borda da gosma passa por cima
-// dele, em vez de ficar parado por cima da animação.
-//
-// Tem que ficar idêntico ao GLSL (hash de Hoskins, sem `sin`, justamente porque `sin` de
-// 32 bits na GPU e de 64 bits aqui divergiriam): mexeu num lado, mexa no outro.
-
-const fract = (x) => x - Math.floor(x);
-
-function hash(x, y) {
-  let a = fract(x * 0.1031);
-  let b = fract(y * 0.1031);
-  let c = a;
-  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
-  a += d;
-  b += d;
-  c += d;
-  return fract((a + b) * c);
-}
-
-const mistura = (a, b, t) => a + (b - a) * t;
-
-function ruido(x, y) {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  return mistura(
-    mistura(hash(ix, iy), hash(ix + 1, iy), ux),
-    mistura(hash(ix, iy + 1), hash(ix + 1, iy + 1), ux),
-    uy,
-  );
-}
-
-function fbm(x, y) {
-  let soma = 0;
-  let amplitude = 0.5;
-  let px = x;
-  let py = y;
-  for (let i = 0; i < 4; i += 1) {
-    soma += amplitude * ruido(px, py);
-    px = px * 2.03 + 11.7;
-    py = py * 2.03 + 11.7;
-    amplitude *= 0.5;
-  }
-  return soma;
-}
+// Porte em JS das máscaras de `FRAGMENTO_FUNDO` (shaders.js) que o texto em DOM segue: a troca
+// de destaque (crossfade) e a saída por scroll (tinta de mangá inundando de baixo pra cima).
+// Mexeu na conta de um lado, mexa no outro.
 
 function suavePasso(a, b, x) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 }
 
-// Saída por scroll (campo `campo` do shader): a gosma sobe de baixo pra cima. Devolve
-// 1 onde a arte ainda está visível e 0 onde já foi engolida.
-export function mascaraDaSaida(u, v, { saida, tempo, aspecto }) {
-  const campo = 0.55 * fbm(u * aspecto * 1.6 + 3.1, v * 1.6 + tempo * 0.03) + 0.45 * v;
-  const limiar = mistura(-0.02, 0.95, saida);
-  return suavePasso(limiar - 0.03, limiar + 0.03, campo);
+// Troca de destaque: crossfade, sem dependência da posição (o carrossel antes do hero WebGL
+// fazia o mesmo com opacity). `progresso` é o `uProgresso` já suavizado; devolve 1 quando
+// a arte NOVA já tomou o lugar e 0 enquanto é a antiga. `u`/`v` ficam na assinatura pra
+// HeroImersivo chamar igual à da saída.
+export function mascaraDaTroca(_u, _v, { progresso }) {
+  return progresso;
 }
 
-// `u`/`v`: posição na tela em 0..1, com v crescendo pra CIMA (o `vUv` do shader).
-// `progresso`: o `uProgresso` já suavizado; `tempo`: o `uTempo`; `aspecto`: largura/altura.
-export function mascaraDaTroca(u, v, { progresso, tempo, aspecto }) {
-  const n = fbm(u * aspecto * 2.2, v * 2.2 + tempo * 0.04);
-  const limiar = mistura(0.06, 0.94, progresso);
-  return 1 - suavePasso(limiar - 0.035, limiar + 0.035, n);
+// Quanto a tinta já inundou o ponto (0..1): sobe de baixo pra cima (v cresce pra CIMA, como o
+// `vUv` do shader), com uma ondulação larga. Mesma conta do `inundacao` do shader.
+function inundacao(u, v, saida, aspecto) {
+  const altura = v + 0.05 * Math.sin(u * aspecto * 6 + 1.3);
+  return Math.min(1, Math.max(0, (saida - 0.3 - 0.3 * altura) / 0.35));
+}
+
+// Folha da página: 1 onde a arte ainda está à mostra, 0 onde já é tinta preta (a folha só
+// aparece quando o ponto está preto de verdade).
+export function mascaraDaSaida(u, v, { saida, aspecto }) {
+  return 1 - suavePasso(0.6, 0.95, inundacao(u, v, saida, aspecto));
+}
+
+// Texto do hero: branco sobre a arte, então some enquanto o papel clareia (começa pelo
+// topo), antes de a tinta chegar.
+export function mascaraDoTextoNaSaida(_u, v, { saida }) {
+  const inicio = 0.02 + 0.1 * v;
+  return 1 - suavePasso(inicio, inicio + 0.15, saida);
 }

@@ -2,21 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { imagemEmAltaResolucao } from '../inicio/CarrosselDestaques.jsx';
 import { usePrefersReducedMotion } from '../inicio/usePrefersReducedMotion.js';
 import { destaqueDoAnime } from './destaqueDoAnime.js';
+import { ALCANCE_DO_FADE, FADE_DA_BASE_SEM_WEBGL } from './fadeDaBase.js';
 import TextoDoDestaque from './TextoDoDestaque.jsx';
 import { useCenaDoHero } from './useCenaDoHero.js';
 
-// Dissolve da base: a barra de controles dos episódios sobe por cima do hero (`-mb-32`), então
-// a arte some no preto da página em vez de terminar seca. Só esta página liga (a Início
-// termina na borda da tela e não usa). Feito DENTRO do shader da cena (ver `fadeDaBase` em
-// shaders.js), não em CSS sobre o canvas: assim a dissolução acontece antes da quantização de
-// 8 bits e o grão da cena faz de dithering, sem os degraus que um degradê CSS forma sobre
-// arte escura.
-// Alcance da dissolução, em fração da altura do hero (ver `fadeDaBase`): maior = a arte fica
-// escura por mais altura. Com 0,3, a ~14% da base (onde a barra de controles sobe) sobra ~20% da
-// arte, e acima de 60% ela está intacta.
-const ALCANCE_DO_FADE = 0.3;
-// Sem WebGL a arte é um <img> e a dissolução volta a ser CSS (mesma curva, menos suave).
-const FADE_DA_BASE_SEM_WEBGL = 'linear-gradient(to top, #000 0%, rgba(0,0,0,0.55) 14%, transparent 45%)';
+// A dissolve da base é a mesma da Início (fadeDaBase.js): a barra de controles dos episódios
+// sobe por cima do hero (`-mb-32`), então a arte some no preto da página.
 
 // Os dois gradientes são os do hero da Início (lado do texto e topo, pra navbar).
 const ESCURECIMENTO =
