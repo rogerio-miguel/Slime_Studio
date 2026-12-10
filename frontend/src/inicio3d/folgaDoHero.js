@@ -1,3 +1,5 @@
+import { ANIMACAO } from './animacoes/index.js';
+
 // Saída do hero por scroll, no estilo do Silver Palace: a gosma sobe de baixo pra cima e,
 // ATRÁS dela, a próxima "página" já está no lugar, parada. Nada de conteúdo subindo junto.
 //
@@ -8,10 +10,9 @@
 // index.css), então fica parada na tela; acabada a folga, o empurrão para e ela passa a
 // rolar normalmente, sem salto. As peças dela só aparecem onde a gosma já passou
 // (useFolhaDoHero.js).
-// Liga/desliga a saída por scroll inteira (hero fixo + folha parada atrás). Desligada, o hero
-// rola junto com a página, sem animação. A cena, as máscaras e a folha seguem no código pra
-// uma animação nova poder voltar por aqui.
-export const SAIDA_POR_SCROLL = false;
+// A saída por scroll inteira (hero fixo + folha parada atrás) depende da animação escolhida em
+// animacoes/index.js: com 'nenhuma' o hero rola junto com a página, sem animação.
+export const SAIDA_POR_SCROLL = ANIMACAO.saidaPorScroll;
 export const FOLGA_DA_SAIDA_SVH = 100;
 export const TOPO_DA_FOLHA_REM = 5;
 

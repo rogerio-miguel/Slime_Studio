@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { mascaraDaSaida } from './mascaraDaTroca.js';
+import { mascaraDaSaida } from './animacoes/index.js';
 
 // Sem `animation-timeline` (Firefox) a folha é empurrada por JS — com um quadro de
 // atraso em relação à rolagem, então treme um pouco; é só o plano B.
