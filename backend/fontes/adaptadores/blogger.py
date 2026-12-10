@@ -82,6 +82,14 @@ def resolver_token(
     bl, f_sid = _extrair_wiz(html_pagina, dominio)
     data_p = _extrair_data_p(html_pagina, dominio)
 
+    # O player passou a renderizar o payload de vídeo já no `data-p` (último elemento, mesmo
+    # formato da resposta da RPC). Mandar esse `data-p` inteiro de volta ao `batchexecute`
+    # devolve `wrb.fr` com erro `[3]` (argumento inválido) — então, quando o payload veio na
+    # página, usa-se ele e não há POST; sem ele, cai no caminho antigo (RPC).
+    if _payload_embutido(data_p):
+        url_video = _melhor_formato(data_p[-1], dominio)
+        return LinkDeMidia(url=url_video, cabecalhos={"User-Agent": cliente.user_agent()})
+
     f_req = json.dumps(
         [[[_RPCID, json.dumps(data_p, separators=(",", ":")), None, "generic"]]],
         separators=(",", ":"),
@@ -166,8 +174,10 @@ def _extrair_data_p(html_pagina: str, dominio: str) -> list:
 
     Formato Wiz: o prefixo `%.@.` faz as vezes do `[` de abertura — o restante é
     a lista de argumentos já com o `]` de fechamento, mas sem o `[`. Troca-se
-    `%.@.` por `[` e então se decodifica os dois níveis de escape (entidade HTML
-    e escape de string JS, nessa ordem)."""
+    `%.@.` por `[` e então se decodifica só a entidade HTML: o que sobra já é JSON
+    válido, com os escapes (`&`, `\\"` de JSON aninhado em string) pro próprio
+    `json.loads` resolver. Passar por `unicode_escape` antes quebra o JSON — ele
+    consome o `\"` do JSON aninhado e ainda corrompe caractere não-ASCII."""
     bruto = _data_p_bruto(html_pagina)
     if bruto is None:
         raise EstruturaDoSiteMudou(
@@ -175,7 +185,7 @@ def _extrair_data_p(html_pagina: str, dominio: str) -> list:
         )
     if bruto.startswith(_PREFIXO_DATA_P):
         bruto = "[" + bruto[len(_PREFIXO_DATA_P):]
-    corpo = html.unescape(bruto).encode().decode("unicode_escape")
+    corpo = html.unescape(bruto)
     try:
         return json.loads(corpo)
     except json.JSONDecodeError as excecao:
@@ -183,6 +193,12 @@ def _extrair_data_p(html_pagina: str, dominio: str) -> list:
             f"data-p do player do Blogger não decodificou para JSON: {excecao}",
             dominio=dominio,
         ) from excecao
+
+
+def _payload_embutido(data_p: list) -> bool:
+    """`True` se o último elemento do `data-p` já é o payload de vídeo (`[2]` = formatos)."""
+    ultimo = data_p[-1] if data_p else None
+    return isinstance(ultimo, list) and len(ultimo) > 2 and bool(ultimo[2])
 
 
 def _data_p_bruto(html_pagina: str) -> str | None:
