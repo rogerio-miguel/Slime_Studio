@@ -131,6 +131,42 @@ def test_monta_a_query_e_o_f_req_no_formato_batchexecute():
     assert json.loads(rpc[1]) == _DATA_P_DECODIFICADO
 
 
+def test_data_p_com_json_aninhado_em_string_e_nao_ascii_decodifica():
+    # Regressão: o player do Blogger passou a embutir `streamingData` como JSON dentro de
+    # string (`\"` escapado) e escapes `\uXXXX`; `unicode_escape` consumia o `\"` e o
+    # `json.loads` falhava ("Expecting ',' delimiter") — derrubava a captura do MeusAnimes.
+    html_aninhado = _HTML_VIDEO_G.replace(
+        r"[null,null,null,&quot;token-abc-123&quot;]]",
+        r"[null,null,null,&quot;token-abc-123&quot;],"
+        r"&quot;{\&quot;mime\&quot;:\&quot;video/mp4&x=1\&quot;,\&quot;t\&quot;:\&quot;Épico\&quot;}&quot;]",
+    )
+    cliente = _ClienteBloggerFalso(
+        html=html_aninhado, resposta_post=_envelope(_PAYLOAD_DOIS_ITAGS)
+    )
+
+    blogger.resolver_token(cliente, _URL_TOKEN)
+
+    enviado = json.loads(json.loads(cliente.posts[0][1]["f.req"])[0][0][1])
+    assert json.loads(enviado[-1]) == {"mime": "video/mp4&x=1", "t": "Épico"}
+
+
+def test_payload_ja_embutido_no_data_p_dispensa_o_post():
+    # Regressão: o player passou a trazer o payload de vídeo no fim do `data-p`; reenviar esse
+    # `data-p` à RPC volta `wrb.fr` com erro `[3]` ("sem payload de string").
+    html_embutido = _HTML_VIDEO_G.replace(
+        r"[null,null,null,&quot;token-abc-123&quot;]]",
+        r"[null,null,null,&quot;token-abc-123&quot;],"
+        r"[1,null,[[&quot;https://r1.googlevideo.com/videoplayback?itag=18&quot;,[18]],"
+        r"[&quot;https://r1.googlevideo.com/videoplayback?itag=22&quot;,[22]]]]]",
+    )
+    cliente = _ClienteBloggerFalso(html=html_embutido)
+
+    link = blogger.resolver_token(cliente, _URL_TOKEN)
+
+    assert link.url == "https://r1.googlevideo.com/videoplayback?itag=22"
+    assert cliente.posts == []
+
+
 def test_html_sem_wiz_global_data_vira_estrutura_mudou():
     cliente = _ClienteBloggerFalso(html="<html><body>vazio</body></html>")
 
