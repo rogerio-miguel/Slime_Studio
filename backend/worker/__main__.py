@@ -20,6 +20,7 @@ import signal
 import socket
 import sys
 
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.config import Config, carregar_config
@@ -62,7 +63,14 @@ async def principal(config: Config) -> int:
             _pedir_parada_por_sinal(asyncio.get_running_loop(), parar)
 
             while not parar.is_set():
-                job_id = await reivindicar_proximo(sessionmaker, worker_id=worker_id)
+                try:
+                    job_id = await reivindicar_proximo(sessionmaker, worker_id=worker_id)
+                except OperationalError as excecao:
+                    # "database is locked" (API/zelador segurando o banco além do busy_timeout) é
+                    # transitório: derrubar o worker deixaria a fila parada até alguém reiniciá-lo.
+                    logger.warning("polling da fila falhou, tentando de novo: %s", excecao)
+                    await _dormir_ou_parar(parar, _INTERVALO_POLLING_S)
+                    continue
                 if job_id is None:
                     await _dormir_ou_parar(parar, _INTERVALO_POLLING_S)
                     continue
