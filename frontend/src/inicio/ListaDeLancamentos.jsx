@@ -39,7 +39,7 @@ function rotuloRelativo(data) {
   const minutos = Math.floor((Date.now() - data) / 60_000);
   if (minutos < 1) return 'agora';
   if (minutos < 60) return `há ${minutos} min`;
-  if (minutos < 24 * 60) return `há ${Math.floor(minutos / 60)} h`;
+  if (minutos < 24 * 60) return `há ${Math.floor(minutos / 60)}h`;
   return rotuloDoDia(data);
 }
 
@@ -179,8 +179,8 @@ export default function ListaDeLancamentos({ itens, chaveDoItem, aoAtivar, desab
                           )}
                           {relativo && <span className="text-ink-muted">{relativo}</span>}
                           {item.anime_id != null && (
-                            <span className="inline-flex items-center gap-1 uppercase tracking-wide text-ink-muted">
-                              <IconeSalvar preenchido className="h-4 w-4 shrink-0" />
+                            <span className="inline-flex items-center gap-1 tracking-wide text-ink-muted">
+                              <IconeSalvar preenchido className="h-3 w-3 shrink-0" />
                               No catálogo
                             </span>
                           )}
