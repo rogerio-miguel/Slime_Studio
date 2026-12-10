@@ -8,6 +8,10 @@
 // index.css), então fica parada na tela; acabada a folga, o empurrão para e ela passa a
 // rolar normalmente, sem salto. As peças dela só aparecem onde a gosma já passou
 // (useFolhaDoHero.js).
+// Liga/desliga a saída por scroll inteira (hero fixo + folha parada atrás). Desligada, o hero
+// rola junto com a página, sem animação. A cena, as máscaras e a folha seguem no código pra
+// uma animação nova poder voltar por aqui.
+export const SAIDA_POR_SCROLL = false;
 export const FOLGA_DA_SAIDA_SVH = 100;
 export const TOPO_DA_FOLHA_REM = 5;
 

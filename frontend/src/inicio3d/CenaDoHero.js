@@ -29,7 +29,8 @@ import {
 // de cor ligado o `Color` converteria hex pra linear e tudo sairia escuro.
 ColorManagement.enabled = false;
 
-const DURACAO_DA_TROCA_S = 2.4;
+// Crossfade como o do carrossel antigo (700 ms).
+const DURACAO_DA_TROCA_S = 0.7;
 // O HeroImersivo adianta o auto-avanço por esse tempo, pra a troca terminar quando a barra enche.
 export const DURACAO_DA_TROCA_MS = DURACAO_DA_TROCA_S * 1000;
 const DURACAO_DA_ENTRADA_S = 1.2;
@@ -94,7 +95,7 @@ function lerCorNeon() {
 // Modo `estatico` (prefers-reduced-motion): sem laço contínuo, sem
 // ponteiro e troca instantânea — desenha só quando algo muda.
 // `fadeDaBase`: alcance (fração da altura) da dissolução da base no preto da página, no
-// próprio shader (ver `fadeDaBase` em shaders.js); 0 desliga (a Início não usa).
+// próprio shader (ver `fadeDaBase` em shaders.js); 0 desliga.
 export class CenaDoHero {
   constructor(canvas, { estatico = false, fadeDaBase = 0 } = {}) {
     // Lança se o navegador não tem WebGL; quem chama cai no fallback em <img>.
@@ -138,6 +139,14 @@ export class CenaDoHero {
 
     this.#montarFundo();
     this.#montarPrimeiroPlano();
+
+    // Trocar o tema no menu muda `data-tema` na hora: a cor neon da cena acompanha sem
+    // esperar o próximo destaque.
+    this.observadorDeTema = new MutationObserver(() => {
+      this.#sincronizarNeon();
+      this.#agendar();
+    });
+    this.observadorDeTema.observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
 
     this.aoPerderContexto = (evento) => evento.preventDefault();
     this.aoRestaurarContexto = () => this.#agendar();
@@ -285,9 +294,7 @@ export class CenaDoHero {
   // pro destino de uma vez.
   mostrar(pacote, chamadas = {}) {
     if (this.destruido) return;
-    this.neon = lerCorNeon();
-    this.materialFundo.uniforms.uNeon.value = this.neon;
-    this.materialDoCartao.uniforms.uNeon.value = this.neon;
+    this.#sincronizarNeon();
 
     if (!this.atual) {
       this.atual = pacote;
@@ -313,6 +320,12 @@ export class CenaDoHero {
       chamadas.aoIniciar?.();
     }
     this.#agendar();
+  }
+
+  #sincronizarNeon() {
+    this.neon = lerCorNeon();
+    this.materialFundo.uniforms.uNeon.value = this.neon;
+    this.materialDoCartao.uniforms.uNeon.value = this.neon;
   }
 
   // Valores do quadro atual da troca, os mesmos que o shader usa.
@@ -517,6 +530,7 @@ export class CenaDoHero {
 
   destruir() {
     this.destruido = true;
+    this.observadorDeTema.disconnect();
     cancelAnimationFrame(this.rafId);
     this.canvas.removeEventListener('webglcontextlost', this.aoPerderContexto);
     this.canvas.removeEventListener('webglcontextrestored', this.aoRestaurarContexto);

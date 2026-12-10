@@ -4,14 +4,17 @@ import IconeSeta from '../inicio/IconeSeta.jsx';
 import { recorteVisivelDoCarrossel } from '../inicio/janelaDeDestaques.js';
 import { ATRIBUTO_PAUSA_POR_MOUSE, useHoverAposFechar } from '../inicio/useHoverAposFechar.js';
 import { usePrefersReducedMotion } from '../inicio/usePrefersReducedMotion.js';
-import { EVENTO_SAIDA_DO_HERO } from '../hooks/useScrollDaNavbar.js';
+import { EVENTO_SAIDA_DO_HERO, FUNDO_ESPESSURA_PX } from '../hooks/useScrollDaNavbar.js';
 import { DURACAO_DA_TROCA_MS } from './CenaDoHero.js';
-import { FOLGA_DA_SAIDA_SVH } from './folgaDoHero.js';
-import { mascaraDaSaida, mascaraDaTroca } from './mascaraDaTroca.js';
+import { ALCANCE_DO_FADE, FADE_DA_BASE_SEM_WEBGL } from './fadeDaBase.js';
+import { FOLGA_DA_SAIDA_SVH, SAIDA_POR_SCROLL } from './folgaDoHero.js';
+import { mascaraDaTroca, mascaraDoTextoNaSaida } from './mascaraDaTroca.js';
 import TextoDoDestaque from './TextoDoDestaque.jsx';
 import { useCenaDoHero } from './useCenaDoHero.js';
 
 const INTERVALO_MS = 9000;
+// Altura da navbar fixa (`h-20`): a seção de baixo "chega" quando a base do hero a alcança.
+const ALTURA_DA_NAVBAR_PX = 80;
 const SEM_ITENS = [];
 const VIZINHOS_AQUECIDOS = [1, -1, 2];
 
@@ -85,7 +88,9 @@ export default function HeroImersivo({
   const camadasRef = useRef(new Map());
   const alvosRef = useRef(null);
   const movimentoReduzido = usePrefersReducedMotion();
-  const { cenaRef, semWebgl, naTela } = useCenaDoHero(canvasRef, movimentoReduzido);
+  // Hero fixo com saída por scroll: só com a animação ligada e sem movimento reduzido.
+  const saidaPorScroll = SAIDA_POR_SCROLL && !movimentoReduzido;
+  const { cenaRef, semWebgl, naTela } = useCenaDoHero(canvasRef, movimentoReduzido, ALCANCE_DO_FADE);
   const [indice, setIndice] = useState(0);
   const [par, setPar] = useState({ de: 0, para: null });
   // Destaque que a pílula e a barra marcam: muda no MEIO da gosma (ver `aoMeio`), não no fim.
@@ -158,7 +163,7 @@ export default function HeroImersivo({
       }
       // Primeiro lê todas as posições, depois escreve: uma só passada de layout.
       medirPecas(secao, caixa).forEach(({ el, u, v }) => {
-        const visibilidade = mascaraDaSaida(u, v, estado);
+        const visibilidade = mascaraDoTextoNaSaida(u, v, estado);
         el.style.setProperty('--s', String(visibilidade));
         el.toggleAttribute('data-bloqueado', visibilidade < 0.5);
       });
@@ -180,7 +185,7 @@ export default function HeroImersivo({
   }, [cenaRef, atualizarDomDaSaida]);
 
   useEffect(() => {
-    if (movimentoReduzido) return undefined;
+    if (!saidaPorScroll) return undefined;
     let agendado = false;
     const aoRolar = () => {
       if (agendado) return;
@@ -199,15 +204,49 @@ export default function HeroImersivo({
       // Hero fora de cena: a navbar volta a seguir os pixels de rolagem.
       window.dispatchEvent(new CustomEvent(EVENTO_SAIDA_DO_HERO, { detail: { saida: null } }));
     };
-  }, [movimentoReduzido, aplicarSaida]);
+  }, [saidaPorScroll, aplicarSaida]);
+
+  // Sem a saída por scroll o hero rola com a página, e a navbar muda quando a seção de baixo
+  // chega nela: o mesmo evento da saída, com "saída" = quanto falta (nos últimos
+  // `FUNDO_ESPESSURA_PX`) pra a base do hero encostar na navbar. O fundo da navbar enche
+  // nessa janela e a logo recolhe/a ilha abre no fim dela (ver useScrollDaNavbar.js).
+  useEffect(() => {
+    if (saidaPorScroll) return undefined;
+    let agendado = false;
+    const avisar = () => {
+      agendado = false;
+      const falta = envolucroRef.current.getBoundingClientRect().bottom - ALTURA_DA_NAVBAR_PX;
+      window.dispatchEvent(
+        new CustomEvent(EVENTO_SAIDA_DO_HERO, {
+          detail: {
+            saida: Math.min(1, Math.max(0, 1 - falta / FUNDO_ESPESSURA_PX)),
+            folgaPx: window.scrollY + falta - FUNDO_ESPESSURA_PX,
+          },
+        }),
+      );
+    };
+    const agendar = () => {
+      if (agendado) return;
+      agendado = true;
+      requestAnimationFrame(avisar);
+    };
+    avisar();
+    window.addEventListener('scroll', agendar, { passive: true });
+    window.addEventListener('resize', agendar);
+    return () => {
+      window.removeEventListener('scroll', agendar);
+      window.removeEventListener('resize', agendar);
+      window.dispatchEvent(new CustomEvent(EVENTO_SAIDA_DO_HERO, { detail: { saida: null } }));
+    };
+  }, [saidaPorScroll]);
 
   // Camada de texto nova (troca de destaque) também precisa nascer já com o `--s` do
   // scroll atual, senão apareceria inteira no meio da saída.
   useLayoutEffect(() => {
-    if (movimentoReduzido) return;
+    if (!saidaPorScroll) return;
     const cena = cenaRef.current;
     atualizarDomDaSaida(cena?.saida ?? saidaAlvoRef.current, cena?.tempo ?? 0);
-  }, [cenaRef, de, para, movimentoReduzido, atualizarDomDaSaida]);
+  }, [cenaRef, de, para, saidaPorScroll, atualizarDomDaSaida]);
 
   // Liga a cena (criada por `useCenaDoHero`) à saída por scroll.
   useEffect(() => {
@@ -217,10 +256,10 @@ export default function HeroImersivo({
     cena.saida = saidaAlvoRef.current;
     cena.definirSaida(saidaAlvoRef.current);
     // Sem movimento reduzido só: com ele não há hero fixo nem seção atrás dele.
-    if (!movimentoReduzido) {
+    if (saidaPorScroll) {
       cena.aoQuadroDaSaida = ({ saida, tempo }) => atualizarDomDaSaida(saida, tempo);
     }
-  }, [cenaRef, semWebgl, movimentoReduzido, atualizarDomDaSaida]);
+  }, [cenaRef, semWebgl, saidaPorScroll, atualizarDomDaSaida]);
 
   // Entrega o destaque pedido à cena e já aquece a arte do próximo, pra a troca por
   // gosma não esperar download. O texto acompanha pelos ganchos da cena.
@@ -360,7 +399,11 @@ export default function HeroImersivo({
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
-          style={{ background: ESCURECIMENTO }}
+          // Some no começo da saída: sobre o papel do mangá viraria uma mancha cinza.
+          style={{
+            background: semWebgl ? `${ESCURECIMENTO}, ${FADE_DA_BASE_SEM_WEBGL}` : ESCURECIMENTO,
+            opacity: 'calc(1 - var(--saida, 0) * 4)',
+          }}
         />
 
         <p aria-live={rodandoSozinho ? 'off' : 'polite'} className="sr-only">
@@ -472,7 +515,7 @@ export default function HeroImersivo({
         )}
       </section>
       {/* Folga de rolagem: enquanto ela passa, o hero fica fixo e a gosma o engole. */}
-      {!movimentoReduzido && (
+      {saidaPorScroll && (
         <div ref={folgaRef} aria-hidden="true" style={{ height: `${FOLGA_DA_SAIDA_SVH}svh` }} />
       )}
     </div>

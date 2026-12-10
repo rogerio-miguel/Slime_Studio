@@ -22,7 +22,7 @@ const faixa = (valor, de, ate) => Math.min(1, Math.max(0, (valor - de) / (ate - 
 // partes, o que ela cobriu atrás da navbar (transparente). Só depois da saída, com as
 // seções rolando por baixo, a navbar ganha fundo sólido — `FUNDO_ESPESSURA_PX` de rolagem.
 export const EVENTO_SAIDA_DO_HERO = 'saida-do-hero';
-const FUNDO_ESPESSURA_PX = 120;
+export const FUNDO_ESPESSURA_PX = 120;
 const LOGO_COLAPSA_NA_SAIDA = 0.75;
 const ILHA_ATIVA_NA_SAIDA = 0.9;
 
