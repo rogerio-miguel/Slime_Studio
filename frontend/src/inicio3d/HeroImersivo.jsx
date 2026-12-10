@@ -8,7 +8,7 @@ import { EVENTO_SAIDA_DO_HERO, FUNDO_ESPESSURA_PX } from '../hooks/useScrollDaNa
 import { DURACAO_DA_TROCA_MS } from './CenaDoHero.js';
 import { ALCANCE_DO_FADE, FADE_DA_BASE_SEM_WEBGL } from './fadeDaBase.js';
 import { FOLGA_DA_SAIDA_SVH, SAIDA_POR_SCROLL } from './folgaDoHero.js';
-import { mascaraDaTroca, mascaraDoTextoNaSaida } from './mascaraDaTroca.js';
+import { ANIMACAO, mascaraDaTroca, mascaraDoTextoNaSaida } from './animacoes/index.js';
 import TextoDoDestaque from './TextoDoDestaque.jsx';
 import { useCenaDoHero } from './useCenaDoHero.js';
 
@@ -59,7 +59,7 @@ const CLASSE_SETA =
 // <img> estático com o mesmo texto.
 //
 // O texto acompanha a troca de destaque PELA MESMA MÁSCARA da gosma da cena
-// (inicio3d/mascaraDaTroca.js). Durante a troca existem duas camadas de texto: a do
+// (inicio3d/animacoes/). Durante a troca existem duas camadas de texto: a do
 // destaque que sai (`de`) e a do que entra (`para`); cada peça marcada com
 // `data-mascara` tem a opacidade ligada, quadro a quadro, ao ponto onde a borda da gosma
 // está — a antiga some quando a gosma passa por cima dela e a nova só aparece depois.
@@ -399,10 +399,10 @@ export default function HeroImersivo({
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
-          // Some no começo da saída: sobre o papel do mangá viraria uma mancha cinza.
+          // Em algumas animações (mangá) some no começo da saída: sobre o papel viraria uma mancha cinza.
           style={{
             background: semWebgl ? `${ESCURECIMENTO}, ${FADE_DA_BASE_SEM_WEBGL}` : ESCURECIMENTO,
-            opacity: 'calc(1 - var(--saida, 0) * 4)',
+            opacity: ANIMACAO.escurecimentoSomeNaSaida ? 'calc(1 - var(--saida, 0) * 4)' : undefined,
           }}
         />
 

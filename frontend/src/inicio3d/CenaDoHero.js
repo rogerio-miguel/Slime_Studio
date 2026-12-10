@@ -24,13 +24,13 @@ import {
   VERTICE_CARTAO,
   VERTICE_FUNDO,
 } from './shaders.js';
+import { ANIMACAO } from './animacoes/index.js';
 
 // Cores e texturas passam cruas pelo shader (o canvas já é sRGB); com o gerenciamento
 // de cor ligado o `Color` converteria hex pra linear e tudo sairia escuro.
 ColorManagement.enabled = false;
 
-// Crossfade como o do carrossel antigo (700 ms).
-const DURACAO_DA_TROCA_S = 0.7;
+const DURACAO_DA_TROCA_S = ANIMACAO.duracaoDaTrocaS;
 // O HeroImersivo adianta o auto-avanço por esse tempo, pra a troca terminar quando a barra enche.
 export const DURACAO_DA_TROCA_MS = DURACAO_DA_TROCA_S * 1000;
 const DURACAO_DA_ENTRADA_S = 1.2;
@@ -50,8 +50,7 @@ const LARGURA_MAXIMA_DA_TEXTURA = 2560;
 const LIMITE_DE_TEXTURAS_EM_CACHE = 10;
 const HOST_TMDB = 'image.tmdb.org';
 
-// Curva da troca: mais branda que a cúbica da entrada, pra a frente da gosma não passar
-// correndo pelo meio da tela.
+// Curva da troca (e do giro do cartão): mais branda que a cúbica da entrada.
 const suavizarSuave = (t) => t * t * (3 - 2 * t);
 const suavizar = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -181,6 +180,7 @@ export class CenaDoHero {
         uCorB: { value: new Color(COR_PADRAO) },
         uNeon: { value: this.neon },
         uFadeBase: { value: this.fadeDaBase },
+        uPixel: { value: new Vector2(1 / 1280, 1 / 720) },
       },
     });
     this.cenaFundo.add(new Mesh(new PlaneGeometry(2, 2), this.materialFundo));
@@ -285,7 +285,7 @@ export class CenaDoHero {
     }
   }
 
-  // Ganchos do texto em DOM, que acompanha a cena (ver mascaraDaTroca.js): `aoIniciar`
+  // Ganchos do texto em DOM, que acompanha a cena (ver as máscaras de animacoes/): `aoIniciar`
   // quando a troca começa, `aoQuadro` a cada quadro dela (ler `estadoDaTroca()`),
   // `aoMeio` no meio dela (o texto novo já aparece; a pílula do hero troca aqui) e
   // `aoConcluir` quando o destino vira o destaque atual (também na primeira imagem e no
@@ -419,6 +419,7 @@ export class CenaDoHero {
     this.renderer.setPixelRatio(proporcao);
     this.renderer.setSize(largura, altura, false);
     this.renderer.getDrawingBufferSize(this.resolucao);
+    this.materialFundo.uniforms.uPixel.value.set(1 / this.resolucao.x, 1 / this.resolucao.y);
 
     const aspecto = largura / altura;
     this.materialFundo.uniforms.uAspectoTela.value = aspecto;
@@ -482,7 +483,8 @@ export class CenaDoHero {
       const passo = this.pendente ? dt * ACELERACAO_COM_PEDIDO_NA_FILA : dt;
       this.progressoBruto = Math.min(1, this.progressoBruto + passo / DURACAO_DA_TROCA_S);
       const p = suavizarSuave(this.progressoBruto);
-      this.materialFundo.uniforms.uProgresso.value = p;
+      // Algumas animações têm as curvas próprias e pedem o progresso linear no tempo.
+      this.materialFundo.uniforms.uProgresso.value = ANIMACAO.progressoLinear ? this.progressoBruto : p;
       giro = p * Math.PI;
       if (!this.capaTrocada && this.progressoBruto >= 0.5) {
         this.capaTrocada = true;

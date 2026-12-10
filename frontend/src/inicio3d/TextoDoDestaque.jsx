@@ -7,7 +7,7 @@ import { traduzirGenero } from '../inicio/generos.js';
 // Bloco de texto de UM destaque do hero: título, linha de fatos (ano, gêneros, próximo
 // episódio) e botões. Cada peça que a gosma da troca deve cobrir/revelar de forma independente
 // leva `data-mascara` (as palavras do título, cada fato, cada botão): o HeroImersivo mede
-// o centro delas e liga a opacidade à máscara da cena (inicio3d/mascaraDaTroca.js).
+// o centro delas e liga a opacidade à máscara da cena (inicio3d/animacoes/).
 export default function TextoDoDestaque({
   item,
   aoMaterializar,
