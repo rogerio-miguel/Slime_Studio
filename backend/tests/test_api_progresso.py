@@ -366,6 +366,173 @@ async def _criar_franquia_com_t1_concluida(
         return t1.id, t2.id
 
 
+async def _criar_anime_com_ep1_assistido(
+    sessionmaker: _SessionMaker, *, status: StatusLancamento, **campos
+) -> int:
+    agora = datetime.now(UTC)
+    async with sessionmaker() as sessao:
+        anime = Anime(
+            titulo="Terminei O Um", slug="terminei-o-um", status_lancamento=status, **campos
+        )
+        sessao.add(anime)
+        await sessao.flush()
+        sessao.add(
+            FonteAnime(
+                anime_id=anime.id, site_dominio="exemplo.com", versao=VersaoDeFonte.LEGENDADO,
+                identificador_no_site="terminei", resolvido_em=agora,
+            )
+        )
+        sessao.add(
+            Episodio(
+                anime_id=anime.id, numero=1, tipo=TipoEpisodio.REGULAR,
+                versao=VersaoEpisodio.LEGENDADO, url_fonte="/x.mkv", site_origem="local",
+                status=StatusEpisodio.LIBERADO, duracao_s=1200, assistido_em=agora,
+            )
+        )
+        await sessao.commit()
+        return anime.id
+
+
+async def test_proximo_episodio_de_anime_finalizado_nunca_sondado_usa_o_total_da_anilist(
+    sessionmaker_api: _SessionMaker,
+):
+    # O zelador só sonda anime em exibição: um finalizado que entrou no catálogo já
+    # encerrado tem `episodios_na_fonte` nulo, e o próximo episódio nunca aparecia.
+    anime_id = await _criar_anime_com_ep1_assistido(
+        sessionmaker_api, status=StatusLancamento.FINALIZADO, total_episodios_anilist=12
+    )
+
+    linhas = await listar_continuar_assistindo(sessionmaker_api)
+
+    assert [
+        (linha.anime_id, linha.numero, linha.variante, linha.episodio_novo) for linha in linhas
+    ] == [(anime_id, 2, "capturavel", False)]
+
+
+async def test_proximo_episodio_de_anime_em_exibicao_sem_sondagem_nao_usa_o_total_da_anilist(
+    sessionmaker_api: _SessionMaker,
+):
+    # Em exibição o total declarado é o planejado, não o que o site já tem.
+    await _criar_anime_com_ep1_assistido(
+        sessionmaker_api, status=StatusLancamento.EM_LANCAMENTO, total_episodios_anilist=12
+    )
+
+    assert await listar_continuar_assistindo(sessionmaker_api) == []
+
+
+async def test_proximo_episodio_de_anime_finalizado_respeita_a_contagem_da_sondagem(
+    sessionmaker_api: _SessionMaker,
+):
+    # Com sondagem, ela manda: o total da AniList pode incluir um especial que o site não tem.
+    await _criar_anime_com_ep1_assistido(
+        sessionmaker_api,
+        status=StatusLancamento.FINALIZADO,
+        total_episodios_anilist=12,
+        episodios_na_fonte=1,
+    )
+
+    assert await listar_continuar_assistindo(sessionmaker_api) == []
+
+
+async def _criar_anime_com_episodios_assistidos(
+    sessionmaker: _SessionMaker,
+    *,
+    total: int,
+    ordem_de_termino: list[int],
+    pelo_player: bool = True,
+    dias_atras: int = 1,
+) -> int:
+    """Anime com fonte confirmada e um episódio `LIBERADO` por número em `ordem_de_termino`,
+    terminados nessa ordem (o último da lista é o mais recente). `pelo_player=False`
+    imita "marcar como assistido" em lote: `assistido_em` sem nenhuma reprodução."""
+    base = datetime.now(UTC) - timedelta(days=dias_atras)
+    async with sessionmaker() as sessao:
+        anime = Anime(
+            titulo="Revendo", slug="revendo", status_lancamento=StatusLancamento.FINALIZADO,
+            total_episodios_anilist=total, episodios_na_fonte=total,
+        )
+        sessao.add(anime)
+        await sessao.flush()
+        sessao.add(
+            FonteAnime(
+                anime_id=anime.id, site_dominio="exemplo.com", versao=VersaoDeFonte.LEGENDADO,
+                identificador_no_site="revendo", resolvido_em=base,
+            )
+        )
+        for posicao, numero in enumerate(ordem_de_termino):
+            quando = base + timedelta(hours=posicao)
+            sessao.add(
+                Episodio(
+                    anime_id=anime.id, numero=numero, tipo=TipoEpisodio.REGULAR,
+                    versao=VersaoEpisodio.LEGENDADO, url_fonte="/x.mkv", site_origem="local",
+                    status=StatusEpisodio.LIBERADO, duracao_s=1200, assistido_em=quando,
+                    progresso_atualizado_em=quando if pelo_player else None,
+                )
+            )
+        await sessao.commit()
+        return anime.id
+
+
+async def test_reassistir_anime_concluido_segue_do_ultimo_episodio_terminado(
+    sessionmaker_api: _SessionMaker,
+):
+    # Viu 1, 2, 3 (total 3) e acabou de rever o 1: o próximo é o 2, não "nada".
+    anime_id = await _criar_anime_com_episodios_assistidos(
+        sessionmaker_api, total=3, ordem_de_termino=[2, 3, 1]
+    )
+
+    linhas = await listar_continuar_assistindo(sessionmaker_api)
+
+    assert [(linha.anime_id, linha.numero, linha.variante) for linha in linhas] == [
+        (anime_id, 2, "capturavel")
+    ]
+
+
+async def test_reassistir_anime_concluido_some_ao_terminar_o_ultimo_episodio(
+    sessionmaker_api: _SessionMaker,
+):
+    await _criar_anime_com_episodios_assistidos(
+        sessionmaker_api, total=3, ordem_de_termino=[1, 2, 3]
+    )
+
+    assert await listar_continuar_assistindo(sessionmaker_api) == []
+
+
+async def test_marcar_anime_inteiro_como_assistido_nao_vira_revisao(
+    sessionmaker_api: _SessionMaker,
+):
+    # "Marcar como assistido" em lote grava horários quase iguais em ordem arbitrária (o último
+    # pode ser o ep 1) e nunca passa pelo player: não é sinal de que o usuário está revendo.
+    await _criar_anime_com_episodios_assistidos(
+        sessionmaker_api, total=3, ordem_de_termino=[2, 3, 1], pelo_player=False
+    )
+
+    assert await listar_continuar_assistindo(sessionmaker_api) == []
+
+
+async def test_espiada_antiga_em_anime_concluido_nao_vira_revisao(
+    sessionmaker_api: _SessionMaker,
+):
+    await _criar_anime_com_episodios_assistidos(
+        sessionmaker_api, total=3, ordem_de_termino=[2, 3, 1], dias_atras=60
+    )
+
+    assert await listar_continuar_assistindo(sessionmaker_api) == []
+
+
+async def test_voltar_a_episodio_antigo_em_anime_nao_concluido_mantem_a_fronteira(
+    sessionmaker_api: _SessionMaker,
+):
+    # Total 12, viu 1-3 e revisitou o 1: ainda é a primeira passada, o card segue no 4.
+    anime_id = await _criar_anime_com_episodios_assistidos(
+        sessionmaker_api, total=12, ordem_de_termino=[2, 3, 1]
+    )
+
+    linhas = await listar_continuar_assistindo(sessionmaker_api)
+
+    assert [(linha.anime_id, linha.numero) for linha in linhas] == [(anime_id, 4)]
+
+
 async def test_listar_continuar_assistindo_inclui_temporada_nova_da_franquia_concluida(
     sessionmaker_api: _SessionMaker,
 ):
@@ -377,6 +544,46 @@ async def test_listar_continuar_assistindo_inclui_temporada_nova_da_franquia_con
         (linha.anime_id, linha.numero, linha.variante, linha.episodio_id, linha.episodio_novo)
         for linha in linhas
     ] == [(t2_id, 1, "capturavel", None, True)]
+
+
+async def test_temporada_encerrada_nunca_sondada_aparece_depois_da_anterior_concluida(
+    sessionmaker_api: _SessionMaker,
+):
+    # Franquia antiga: T1 vista inteira, T2 já encerrada e nunca sondada (o zelador só sonda
+    # anime em exibição, então `episodios_na_fonte` é nulo). A T2 tem de virar card mesmo assim.
+    agora = datetime.now(UTC)
+    async with sessionmaker_api() as sessao:
+        t1 = Anime(
+            titulo="Antiga", slug="antiga", serie_ancora=200, numero_temporada=1,
+            episodios_na_fonte=1, status_lancamento=StatusLancamento.FINALIZADO,
+        )
+        t2 = Anime(
+            titulo="Antiga 2", slug="antiga-2", serie_ancora=200, numero_temporada=2,
+            total_episodios_anilist=12, status_lancamento=StatusLancamento.FINALIZADO,
+        )
+        sessao.add_all([t1, t2])
+        await sessao.flush()
+        sessao.add(
+            FonteAnime(
+                anime_id=t2.id, site_dominio="exemplo.com", versao=VersaoDeFonte.LEGENDADO,
+                identificador_no_site="antiga-2", resolvido_em=agora,
+            )
+        )
+        sessao.add(
+            Episodio(
+                anime_id=t1.id, numero=1, tipo=TipoEpisodio.REGULAR,
+                versao=VersaoEpisodio.LEGENDADO, url_fonte="/x.mkv", site_origem="local",
+                status=StatusEpisodio.LIBERADO, duracao_s=1200, assistido_em=agora,
+            )
+        )
+        await sessao.commit()
+        t2_id = t2.id
+
+    linhas = await listar_continuar_assistindo(sessionmaker_api)
+
+    assert [
+        (linha.anime_id, linha.numero, linha.variante, linha.episodio_novo) for linha in linhas
+    ] == [(t2_id, 1, "capturavel", False)]
 
 
 async def test_reparo_de_fonte_da_temporada_nova_e_pedido_pelo_zelador_nao_pela_leitura(

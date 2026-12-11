@@ -21,10 +21,19 @@ Escolha do slot por anime (`_escolher_slot`), em ordem:
      `LinhaDeEpisodio.jsx::permiteRecaptura` já trata como recaptura) ou
      `processando` (qualquer outro status — pipeline em curso ou parado);
    - não existe ainda: `episodios_na_fonte` (sondagem real do site,
-     `api/servicos/sondagem.py`) precisa cobrir esse número E a fonte do anime
+     `api/servicos/sondagem.py`; anime `FINALIZADO` nunca sondado usa o total da
+     AniList, ver `_episodios_disponiveis`) precisa cobrir esse número E a fonte do anime
      precisa estar confirmada (`versao_confirmada_mais_recente` — sem isso não
      dá pra montar o pedido de captura) → variante `capturavel`.
 3. nenhum dos dois → anime não aparece (terminou tudo, sem lançamento novo).
+
+Reassistir: anime já concluído (`ids_totalmente_assistidos`) com revisão em andamento
+(`_e_revisao_em_andamento`: o episódio terminado mais recentemente passou pelo player
+nos últimos 30 dias) troca a fronteira do passo 2 por esse episódio, porque o maior
+número visto seria o final e não haveria próximo. Qualquer outro caso (anime não
+concluído, ou concluído sem revisão recente) segue pela fronteira por número, sem
+mudança. O episódio em reprodução (passo 1) já cobria a revisão em andamento; isto
+cobre o que vem depois de terminar cada episódio revisto.
 
 Quem entra (2026-09-30): toda temporada com QUALQUER episódio regular local
 (não só quem já tem progresso) — a prateleira é a extensão da página do anime,
@@ -84,7 +93,7 @@ import time
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -107,6 +116,9 @@ _LIMITE_PADRAO = 20
 # como piso da fronteira (`_escolher_slot`) pro caso de o usuário ter fechado
 # a aba antes do listener de saída marcar `assistido_em`.
 _LIMIAR_CONCLUSAO = 0.9
+# Quanto tempo uma revisão de anime já concluído fica na prateleira depois do último
+# episódio terminado (ver `_e_revisao_em_andamento`).
+_JANELA_DE_REVISAO = timedelta(days=30)
 
 # Cache em memória de processo (mesma ideia de `integrations/servico.py`,
 # ex. `_memo_arte`): a still/título/sinopse TMDB de um episódio não muda
@@ -201,9 +213,52 @@ def _candidato_do_episodio(
     )
 
 
+def _episodios_disponiveis(anime: Anime) -> int | None:
+    """Quantos episódios a fonte deve ter. A sondagem real (`episodios_na_fonte`)
+    manda quando existe. Sem ela, anime `FINALIZADO` cai no total da AniList: o
+    zelador só sonda quem está em exibição (`core.ciclo_de_vida`), então um anime
+    já encerrado quando entrou no catálogo nunca é sondado, e sem este fallback o
+    episódio seguinte ao último assistido não aparecia na prateleira. Só vale pra
+    `FINALIZADO`: em exibição o total declarado é o planejado, não o que o site
+    já tem."""
+    if anime.episodios_na_fonte is not None:
+        return anime.episodios_na_fonte
+    if anime.status_lancamento == StatusLancamento.FINALIZADO:
+        return anime.total_episodios_anilist
+    return None
+
+
+def _quando_resolvido(episodio: Episodio) -> datetime:
+    return episodio.assistido_em or episodio.progresso_atualizado_em or episodio.criado_em
+
+
+def _e_revisao_em_andamento(episodio: Episodio) -> bool:
+    """O episódio terminado mais recentemente de um anime concluído é sinal de que o
+    usuário o está revendo? Só se três coisas valerem: foi terminado de fato no player
+    (`progresso_atualizado_em`; "marcar como assistido" em lote grava `assistido_em` em
+    vários episódios com microssegundos de diferença, em ordem arbitrária, e nunca passa
+    pelo player), foi há pouco (`_JANELA_DE_REVISAO`; uma espiada antiga não deixa o
+    anime na prateleira pra sempre) e ele é, claro, o mais recente de todos."""
+    if episodio.progresso_atualizado_em is None:
+        return False
+    return datetime.now(UTC) - _quando_resolvido(episodio) <= _JANELA_DE_REVISAO
+
+
 def _escolher_slot(
-    anime: Anime, episodios: Sequence[Episodio], versao_ativa: str | None
+    anime: Anime,
+    episodios: Sequence[Episodio],
+    versao_ativa: str | None,
+    *,
+    concluido: bool = False,
 ) -> _Candidato | None:
+    """`concluido`: o usuário já terminou o anime (`lancamentos.ids_totalmente_assistidos`,
+    a mesma regra da tag "Assistido"). Se, nesse caso, há uma revisão em andamento
+    (`_e_revisao_em_andamento`), a fronteira deixa de ser o MAIOR número visto (que
+    seria o último episódio, sem próximo) e passa a ser o último episódio terminado —
+    assim reassistir segue de um episódio ao seguinte. Sem revisão em andamento, e em
+    anime não concluído, a fronteira por número segue valendo: na primeira vez que se
+    assiste, voltar a um episódio antigo não pode tirar da prateleira o ponto onde
+    parou."""
     em_progresso = [
         episodio
         for episodio in episodios
@@ -260,8 +315,14 @@ def _escolher_slot(
         return _candidato_do_episodio(anime, episodio, versao_ativa, episodio.criado_em)
 
     ultimo = max(resolvidos, key=lambda episodio: episodio.numero)
+    if concluido:
+        recente = max(
+            resolvidos, key=lambda episodio: (_quando_resolvido(episodio), episodio.numero)
+        )
+        if _e_revisao_em_andamento(recente):
+            ultimo = recente
     proximo_numero = ultimo.numero + 1
-    atividade_em = ultimo.assistido_em or ultimo.progresso_atualizado_em or ultimo.criado_em
+    atividade_em = _quando_resolvido(ultimo)
 
     no_proximo = [episodio for episodio in episodios if episodio.numero == proximo_numero]
     if no_proximo:
@@ -272,7 +333,8 @@ def _escolher_slot(
     # (fonte confirmada) e a fonte já expõe esse número (sondagem real).
     if versao_ativa is None:
         return None
-    if anime.episodios_na_fonte is None or anime.episodios_na_fonte < proximo_numero:
+    disponiveis = _episodios_disponiveis(anime)
+    if disponiveis is None or disponiveis < proximo_numero:
         return None
     return _Candidato(
         anime=anime,
@@ -292,9 +354,11 @@ def _slot_de_temporada_nova(
     `episodios_da_anterior` vazio → atividade = `fonte_verificada_em`, o momento
     em que a fonte foi confirmada ao abrir o anime; `criado_em` só de reserva) —
     sempre `capturavel` sem `Episodio`, e só quando a fonte já mapeada expõe
-    algum episódio. A atividade herda a da anterior pra ordenar a prateleira
+    algum episódio (`_episodios_disponiveis`: temporada já encerrada que nunca foi
+    sondada vale pelo total da AniList, senão a continuação de uma franquia
+    antiga nunca aparecia). A atividade herda a da anterior pra ordenar a prateleira
     junto do que o usuário acabou de ver."""
-    if versao_ativa is None or not anime.episodios_na_fonte:
+    if versao_ativa is None or not _episodios_disponiveis(anime):
         return None
     atividade_em = max(
         (
@@ -408,12 +472,20 @@ async def listar_continuar_assistindo(
         versoes_ativas = await servico_versoes.versoes_confirmadas_mais_recentes_por_anime(
             sessao, ids_ativos
         )
+        concluidos = await servico_lancamentos.ids_totalmente_assistidos(
+            sessao, [animes_por_id[anime_id] for anime_id in episodios_por_anime]
+        )
 
     candidatos: list[_Candidato] = []
     for anime_id, episodios in episodios_por_anime.items():
         anime = animes_por_id[anime_id]
         versao_ativa = versoes_ativas.get(anime_id)
-        candidato = _escolher_slot(anime, episodios, versao_ativa.value if versao_ativa else None)
+        candidato = _escolher_slot(
+            anime,
+            episodios,
+            versao_ativa.value if versao_ativa else None,
+            concluido=anime_id in concluidos,
+        )
         if candidato is not None:
             candidatos.append(candidato)
 
