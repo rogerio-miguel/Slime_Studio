@@ -2,15 +2,31 @@ import { Check, Info, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
   CartaoDeEpisodio,
-  FaixaDeConteudo,
   IndicadorDePlay,
   MiniaturaDoEpisodio,
   OverlayDeStatus,
   ROTULOS_STATUS,
-  RotuloEpisodio,
   tomDoStatus,
 } from './LinhaDeEpisodio.jsx';
 import MenuDeAcoes from './MenuDeAcoes.jsx';
+
+// Texto abaixo da miniatura, no padrão dos cards de "Acabou de sair": nome do anime em
+// destaque (até 2 linhas) e uma linha com temporada, episódio e o título do episódio (TMDB),
+// cortada em uma linha só. O tempo restante mora sobre a barra de progresso da miniatura.
+function LegendaDoCartao({ item }) {
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-1.5 pt-2">
+      <h3 className="line-clamp-2 text-base font-bold text-white sm:text-lg">{item.anime_titulo}</h3>
+      <span className="line-clamp-1 text-sm font-bold text-ink-muted">
+        {item.numero_temporada != null && `T${item.numero_temporada} `}
+        <span className="tabular-nums">
+          EP.{item.numero}
+          {item.titulo ? ` - ${item.titulo}` : ''}
+        </span>
+      </span>
+    </span>
+  );
+}
 
 // Item da prateleira "Continuar assistindo" (paginas/Inicio.jsx) — um card por
 // ANIME, não por episódio (backend, `api/servicos/progresso.py::
@@ -19,9 +35,10 @@ import MenuDeAcoes from './MenuDeAcoes.jsx';
 // espelham os mesmos estados que `LinhaDeEpisodio.jsx` já resolve pra UM
 // anime (`pronto`/"processando"/"nunca capturado ou recaptura"), só cruzando
 // vários animes na mesma fileira — por isso reusam as MESMAS peças
-// (`CartaoDeEpisodio`, `FaixaDeConteudo`, `IndicadorDePlay`,
-// `MiniaturaDoEpisodio`, `OverlayDeStatus`, `SinopseEpisodio`) em vez de
-// reimplementar o card do zero.
+// (`CartaoDeEpisodio`, `IndicadorDePlay`, `MiniaturaDoEpisodio`,
+// `OverlayDeStatus`) em vez de reimplementar o card do zero. A legenda de baixo é
+// própria (`LegendaDoCartao`), no padrão dos cards de "Acabou de sair"
+// (`inicio/ListaDeLancamentos.jsx`).
 //
 // `CartaoDeEpisodio` PRECISA ser a raiz retornada por cada ramo, sem
 // nenhuma `<div>` extra por fora (pedido do usuário, 2026-09-18, depois de
@@ -33,9 +50,8 @@ import MenuDeAcoes from './MenuDeAcoes.jsx';
 // cria o respiro visual entre cards vizinhos. Um wrapper por fora conteria
 // esse vazamento dentro de si mesmo em vez de deixar ele alcançar o `<li>` da
 // fileira, e os cards colavam uns nos outros. Por isso o título do anime
-// entra dentro do PRÓPRIO `rotulo` da `FaixaDeConteudo` (`Rotulo` abaixo,
-// mesmo lugar/mesmo empilhamento de antes desta feature existir) — nunca como
-// irmão do card.
+// entra dentro da PRÓPRIA `legenda` do card (`LegendaDoCartao` abaixo) — nunca
+// como irmão do card.
 //
 // `job` (Map global do WS, `App.jsx::useEventosDeJobs`) só é relevante no
 // ramo `processando` — status ao vivo do pipeline sem esperar o polling da
@@ -71,12 +87,6 @@ import MenuDeAcoes from './MenuDeAcoes.jsx';
 // continua sendo a ÚNICA raiz retornada por cada ramo abaixo.
 export default function CartaoContinuarAssistindo({ item, job, aoCapturar, capturando, aoMarcarAssistido, marcando }) {
   const navigate = useNavigate();
-  const rotulo = (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      <h3 className="line-clamp-1 text-xs text-ink-muted">{item.anime_titulo}</h3>
-      <RotuloEpisodio numero={item.numero} titulo={item.titulo} temporada={item.numero_temporada} />
-    </span>
-  );
 
   const menu = (
     // `top-1.5` + gatilho `h-8`: o centro do botão (22px do topo) coincide
@@ -137,21 +147,11 @@ export default function CartaoContinuarAssistindo({ item, job, aoCapturar, captu
             animeId: item.anime_id,
             animeTitulo: item.anime_titulo,
             titulo: item.titulo,
+            // Sem isto o título do player perde o "| T.N" que a página do anime mostra.
+            numeroTemporada: item.numero_temporada ?? null,
           },
         }}
-        legenda={
-          <FaixaDeConteudo
-            modo="grade"
-            rotulo={rotulo}
-            extra={
-              minutosRestantes != null ? (
-                <span className="text-xs font-semibold text-ink-muted">
-                  faltam {minutosRestantes} min
-                </span>
-              ) : null
-            }
-          />
-        }
+        legenda={<LegendaDoCartao item={item} />}
       >
         <MiniaturaDoEpisodio thumb={item.thumb} modo="grade" />
         <IndicadorDePlay emGrade temThumb={!!item.thumb} />
@@ -160,21 +160,33 @@ export default function CartaoContinuarAssistindo({ item, job, aoCapturar, captu
             `absolute inset-x-0 bottom-0`: cola na borda inferior da caixa
             recortada 16:9 (mesmo `overflow-hidden` de `classeCaixa` em
             `LinhaDeEpisodio.jsx::CartaoDeEpisodio` corta a barra se ela
-            tentasse passar da borda, mas `bottom-0` já a mantém dentro). */}
+            tentasse passar da borda, mas `bottom-0` já a mantém dentro).
+            O "faltam X min" fica logo acima dela, sobre um degradê escuro que
+            garante a leitura em qualquer miniatura (o texto vem ANTES da barra
+            na árvore só por ordem de leitura; a posição é toda `absolute`). */}
         {percentualAssistido != null && (
-          <span
-            role="progressbar"
-            aria-label="progresso de reprodução"
-            aria-valuenow={percentualAssistido}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="absolute inset-x-0 bottom-0 z-10 h-1 bg-white/25"
-          >
+          <>
             <span
-              style={{ width: `${percentualAssistido}%` }}
-              className="block h-full bg-neon"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-14 bg-gradient-to-t from-black/75 to-transparent"
             />
-          </span>
+            <span className="pointer-events-none absolute bottom-2.5 left-3 z-10 text-xs font-bold text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.8)]">
+              faltam {minutosRestantes} min
+            </span>
+            <span
+              role="progressbar"
+              aria-label="progresso de reprodução"
+              aria-valuenow={percentualAssistido}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="absolute inset-x-0 bottom-0 z-10 h-1 bg-white/25"
+            >
+              <span
+                style={{ width: `${percentualAssistido}%` }}
+                className="block h-full bg-neon"
+              />
+            </span>
+          </>
         )}
       </CartaoDeEpisodio>
     );
@@ -192,7 +204,7 @@ export default function CartaoContinuarAssistindo({ item, job, aoCapturar, captu
         cor="text-ink-muted"
         sobreposicao={menu}
         brilho={item.thumb ?? null}
-        legenda={<FaixaDeConteudo modo="grade" rotulo={rotulo} />}
+        legenda={<LegendaDoCartao item={item} />}
       >
         <MiniaturaDoEpisodio thumb={item.thumb} modo="grade" />
         <OverlayDeStatus rotulo={rotuloStatus} tom={tomDoStatus(statusAtual)} />
@@ -213,7 +225,7 @@ export default function CartaoContinuarAssistindo({ item, job, aoCapturar, captu
       rotuloAcessivel={`Capturar episódio ${item.numero} de ${item.anime_titulo}`}
       sobreposicao={menu}
       brilho={item.thumb ?? null}
-      legenda={<FaixaDeConteudo modo="grade" rotulo={rotulo} />}
+      legenda={<LegendaDoCartao item={item} />}
     >
       <MiniaturaDoEpisodio thumb={item.thumb} modo="grade" />
       {capturando && <OverlayDeStatus rotulo="Capturando…" tom="progresso" />}
