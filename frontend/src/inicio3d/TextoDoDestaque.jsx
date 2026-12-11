@@ -34,10 +34,8 @@ export default function TextoDoDestaque({
   const catalogado = item.anime_id != null;
   const proximoEpisodio = textoProximoEpisodio(item);
   // Sem rótulos: ano e todos os gêneros numa linha; o próximo episódio, em outra logo abaixo.
-  const fatos = [
-    item.ano_estreia != null && String(item.ano_estreia),
-    ...(item.generos ?? []).slice(0, enxuto ? 3 : undefined).map(traduzirGenero),
-  ].filter(Boolean);
+  const ano = item.ano_estreia != null ? String(item.ano_estreia) : null;
+  const generos = (item.generos ?? []).slice(0, enxuto ? 3 : undefined).map(traduzirGenero);
   const classeDoTextoDeFatos = enxuto
     ? 'font-medium text-white/75 drop-shadow-[0_2px_12px_rgb(0_0_0/0.6)]'
     : 'font-bold text-white';
@@ -76,15 +74,22 @@ export default function TextoDoDestaque({
         ))}
       </h1>
 
-      {(fatos.length > 0 || proximoEpisodio) && (
+      {(ano || generos.length > 0 || proximoEpisodio) && (
         <div className={`flex flex-col items-start gap-1.5 text-sm sm:text-base ${classeDoTextoDeFatos}`}>
-          {fatos.length > 0 && (
-            // Cada fato é um item próprio (sem "·" entre eles): o espaço faz a separação e um gênero
-            // de duas palavras ("Slice of Life") continua uma unidade só.
+          {(ano || generos.length > 0) && (
+            // O ano fica separado dos gêneros por espaço (sem "·"); os gêneros vão com vírgula e
+            // cada um é uma unidade só (`whitespace-nowrap`), então "Slice of Life" não quebra no meio.
             <ul data-mascara="" className="flex flex-wrap gap-x-3 gap-y-1">
-              {fatos.map((fato) => (
-                <li key={fato}>{fato}</li>
-              ))}
+              {ano && <li>{ano}</li>}
+              {generos.length > 0 && (
+                <li className="flex flex-wrap gap-x-1.5">
+                  {generos.map((genero, i) => (
+                    <span key={genero} className="whitespace-nowrap">
+                      {i < generos.length - 1 ? `${genero},` : genero}
+                    </span>
+                  ))}
+                </li>
+              )}
             </ul>
           )}
           {/* O próximo episódio é um evento, não uma característica do anime: linha própria, com ícone. */}

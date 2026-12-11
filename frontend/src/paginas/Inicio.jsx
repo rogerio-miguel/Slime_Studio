@@ -31,7 +31,7 @@ import {
 } from '../inicio/fileiras.js';
 import ListaDeLancamentos from '../inicio/ListaDeLancamentos.jsx';
 import ResultadosDaBusca from '../inicio/ResultadosDaBusca.jsx';
-import CoverflowDeEmAlta from '../inicio/CoverflowDeEmAlta.jsx';
+import FileiraTop10 from '../inicio/FileiraTop10.jsx';
 import SecaoDaHome from '../inicio/SecaoDaHome.jsx';
 import SlotDoDiaDeEstreia from '../inicio/SlotDoDiaDeEstreia.jsx';
 import { usePrefersReducedMotion } from '../inicio/usePrefersReducedMotion.js';
@@ -61,7 +61,7 @@ const INTERVALO_NOVOS_LANCAMENTOS_MS = 2 * 60 * 1000;
 //
 // Conteúdo (branch `!buscando`): o hero seguido de 4 seções
 // principais, nesta ordem — "Continue de onde parou", "Top 10 em alta"
-// (coverflow), "Acabou de sair" e "Próximas estreias" (redesenho de 2026-10-07;
+// (fileira com numerais), "Acabou de sair" e "Próximas estreias" (redesenho de 2026-10-07;
 // Top 10 e "Acabou de sair" trocaram de lugar em 2026-10-10 e voltaram em
 // 2026-10-14, ver `fileirasDaHome`).
 // As fileiras temáticas por gênero e os banners `DestaqueGrande` saíram da Home
@@ -484,18 +484,18 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
   //
   // As 4 seções principais abrem a página: continuar → Top 10 → lançamentos →
   // estreias (Top 10 voltou pro 2º lugar em 2026-10-14, pedido do usuário: o
-  // coverflow casa com o banner do hero e fecha a vitrine). Do mais pessoal ao
+  // Top 10 fica logo depois do que é pessoal). Do mais pessoal ao
   // mais geral, e dentro do geral do "agora" pro "em breve". O Top 10 sai do
   // mesmo feed do hero (`em-alta`), então o carrossel exclui os títulos dele
   // (`itensDoHero`) pra não repetir. Cada uma tem título grande
   // (`SecaoDaHome`, ou `destaque` na `FileiraDeCards` do "continuar").
-  // Posição de cada estreia dentro do seu dia (`primeiro`/`ultimo`) pra
-  // `SlotDoDiaDeEstreia` desenhar a marca do dia acima dos cards.
+  // Posição de cada estreia dentro do seu dia (`primeiro`, `total`) pra
+  // `SlotDoDiaDeEstreia` desenhar o cabeçalho do dia acima dos cards.
   const posicaoNoDiaDeEstreia = new Map(
     agruparPorDiaDeEstreia(proximaTemporadaOrdenada).flatMap((grupo) =>
       grupo.itens.map((item, indice) => [
         chaveDoItemDoFeed(item),
-        { data: grupo.data, primeiro: indice === 0, ultimo: indice === grupo.itens.length - 1 },
+        { data: grupo.data, total: grupo.itens.length, primeiro: indice === 0 },
       ])
     )
   );
@@ -538,17 +538,12 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
     },
     top10.length > 0 && {
       chave: 'top-10',
-      // `pt-14`/`pb-10` somam ao `space-y-14` do contêiner e ao `pt-8` da seção de
-      // baixo: 8rem (128px) do fim da seção de cima até o topo do pôster e 8rem do
-      // fim do bloco de texto até o título da de baixo.
       node: (
-        <div key="top-10" ref={refSecao('top-10')} data-secao="top-10" className="pb-10 pt-14">
-          <SecaoDaHome titulo="Top 10 em alta" descricao="Os dez títulos mais vistos agora." cabecalhoOculto>
-            <CoverflowDeEmAlta
+        <div key="top-10" ref={refSecao('top-10')} data-secao="top-10">
+          <SecaoDaHome titulo="Top 10 em alta" descricao="Os dez títulos mais vistos agora.">
+            <FileiraTop10
               itens={top10}
               chaveDoItem={chaveDoItemDoFeed}
-              aoAbrirDetalhes={setSinopseNaIlha}
-              detalhesAbertos={sinopseNaIlha}
               aoAtivar={materializarEIrPara}
               desabilitado={chaveEmMaterializacao != null}
             />
@@ -598,6 +593,7 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
                     salvo={estreiaEstaSalva(item)}
                     salvando={chaveSalvandoEstreia === chaveDoItemDoFeed(item)}
                     aoSalvar={() => alternarEstreiaSalva(item)}
+                    legendaDaHome
                     semTextoDeData={posicaoNoDiaDeEstreia.get(chaveDoItemDoFeed(item))?.data != null}
                   />
                 </SlotDoDiaDeEstreia>

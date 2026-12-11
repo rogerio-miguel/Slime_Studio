@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import BrilhoDaCapa from '../components/BrilhoDaCapa.jsx';
-import IconeSalvar from '../components/IconeSalvar.jsx';
+import TagDeCatalogo from '../components/TagDeCatalogo.jsx';
+import GenerosDoApoio from './GenerosDoApoio.jsx';
 
 // Card de anime que ainda NÃO estreou. Dois usos:
 //   1. Fileira "Próximas estreias" da Home (paginas/Inicio.jsx) — item do feed
@@ -11,29 +12,26 @@ import IconeSalvar from '../components/IconeSalvar.jsx';
 //      materializado; a Galeria passa `aoRemover` e nunca `aoSalvar`.
 // A Galeria reusa ESTE card em vez de AnimeCard justamente porque o anime ainda
 // não estreou: AnimeCard navega pra `/anime/:id`, que aqui levaria a uma página
-// sem episódios e com resolução de fonte fadada a falhar. Este card é inerte de
-// propósito — sem `<Link>`/`onClick`/`tabIndex`/`role` (card focável sem ação é
-// armadilha de teclado). Quando o anime estrear de verdade e aparecer num site,
-// a página dele passa a resolver fonte normalmente.
+// sem episódios e com resolução de fonte fadada a falhar. Este card nunca navega
+// (sem `<Link>`); a única ação possível é salvar (abaixo).
+// Quando o anime estrear de verdade e aparecer num site, a página dele passa a
+// resolver fonte normalmente.
 //
-// Ação de salvar só renderiza com `aoSalvar` (a ausência do handler é o sinal —
-// sem prop booleana). O botão de salvar é o ícone de fita (`IconeSalvar`, mesmo
-// desenho do Instagram), sobreposto no canto superior esquerdo da capa, DENTRO
-// da própria div da capa (não como irmão dela lá fora). SEMPRE visível (não
-// escondido até hover): salvar é a ação primária deste card e precisa ficar
-// visível de cara.
+// Ação de salvar só existe com `aoSalvar` (a ausência do handler é o sinal —
+// sem prop booleana), e é o CARD INTEIRO: um botão `absolute inset-0` por cima
+// (o clique em qualquer ponto salva/remove). Não há botão nem ícone na capa: salvo,
+// a tag "Salvo no catálogo" entra no canto superior esquerdo (DENTRO da própria div
+// da capa) e some ao remover.
 //
 // `modoSelecao`/`selecionado`/`aoAlternarSelecao` (só `paginas/Galeria.jsx`):
 // mesmo "Gerenciar" do AnimeCard (ver nota lá) — com `modoSelecao` o card
 // ganha um botão `absolute inset-0` de alternância (`aria-pressed`), o círculo
 // de seleção no canto superior direito e o anel neon quando selecionado. É a
-// única exceção ao "inerte de propósito" acima: o botão só existe nesse modo e
-// tem ação de verdade.
+// outra ação do card: nesse modo o botão de salvar não é renderizado.
 //
 // `aoSalvar` é um TOGGLE, não só "salvar": com `salvo=false` o clique
 // materializa (fita em contorno); com `salvo=true` o MESMO clique remove essa
-// temporada do catálogo (fita preenchida vira o alvo — `aria-label` já muda
-// pra "Remover"). Quem decide qual das duas coisas fazer é o CHAMADOR
+// temporada do catálogo (`aria-label` do card já muda pra "Remover"). Quem decide qual das duas coisas fazer é o CHAMADOR
 // (`paginas/Inicio.jsx::alternarEstreiaSalva`), que já sabe o estado atual —
 // este componente só liga o clique ao callback e troca a aparência conforme
 // `salvo`, sem lógica de negócio própria.
@@ -114,6 +112,11 @@ export default function CartaoDeEstreia({
   // `true` quando quem chama já mostra a data por fora (marca do dia em
   // `inicio/SlotDoDiaDeEstreia.jsx`) — evita repetir a mesma data embaixo do título.
   semTextoDeData = false,
+  // Legenda no padrão de "Acabou de sair"/Top 10 (ver `legendaDaHome` em
+  // components/AnimeCard.jsx): título maior em negrito e uma linha de apoio sem
+  // caixa-alta (data de estreia + gêneros). Só a Home usa; a Galeria segue compacta,
+  // pra combinar com os `AnimeCard` da mesma grade.
+  legendaDaHome = false,
   modoSelecao = false,
   selecionado = false,
   aoAlternarSelecao,
@@ -121,10 +124,11 @@ export default function CartaoDeEstreia({
   const titulo =
     item.titulo || item.titulo_romaji || item.titulo_ingles || 'Sem título';
   const capa = item.capa_url ?? item.capa_path ?? null;
+  const temGeneros = (item.generos ?? []).length > 0;
 
   return (
     <div className="group/card relative">
-      <div className="relative flex w-full flex-col gap-2">
+      <div className={`relative flex w-full flex-col ${legendaDaHome ? 'gap-1.5' : 'gap-2'}`}>
         {capa && <BrilhoDaCapa capa={capa} />}
         <div
           className={`relative aspect-[2/3] w-full overflow-hidden rounded-2xl bg-surface${
@@ -139,30 +143,14 @@ export default function CartaoDeEstreia({
               className="absolute inset-0 h-full w-full object-cover"
             />
           )}
-          {/* O botão de salvar mora AQUI DENTRO (não como irmão do pôster): a
-              posição é exata e o transbordo fica recortado. */}
-          {aoSalvar &&
-            (salvo ? (
-              <button
-                type="button"
-                onClick={aoSalvar}
-                disabled={salvando}
-                aria-label={`Remover ${titulo} do catálogo`}
-                className="absolute left-2 top-2 z-10 p-1 text-white outline-none transition duration-200 ease-out hover:brightness-90 hover:scale-110 motion-reduce:transition-none cursor-pointer disabled:opacity-50"
-              >
-                <IconeSalvar preenchido />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={aoSalvar}
-                disabled={salvando}
-                aria-label={`Salvar ${titulo} no catálogo`}
-                className="absolute left-2 top-2 z-10 p-1 text-white outline-none transition duration-200 ease-out hover:brightness-90 hover:scale-110 motion-reduce:transition-none cursor-pointer disabled:opacity-50"
-              >
-                <IconeSalvar />
-              </button>
-            ))}
+          {/* Só a tag, sem ícone: entra ao salvar e sai ao remover (o clique é do card
+              inteiro, botão `absolute inset-0` lá embaixo). Sempre montada, `visivel`
+              anima. */}
+          {aoSalvar && (
+            <TagDeCatalogo aria-hidden="true" visivel={salvo} ocupado={salvando}>
+              Salvo no catálogo
+            </TagDeCatalogo>
+          )}
           {modoSelecao && (
             <span
               aria-hidden="true"
@@ -174,17 +162,38 @@ export default function CartaoDeEstreia({
             </span>
           )}
         </div>
-        <div className="relative flex flex-col gap-1">
-          <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-white transition-colors lg:text-base">
-            {titulo}
-          </h3>
-          {!semTextoDeData && (
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-              {textoDeEstreia(item)}
-            </p>
-          )}
-        </div>
+        {legendaDaHome ? (
+          <div className="relative flex flex-col gap-1.5 pt-2">
+            <h3 className="line-clamp-2 text-base font-bold text-white sm:text-lg">{titulo}</h3>
+            {(!semTextoDeData || temGeneros) && (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-bold text-ink-muted">
+                {!semTextoDeData && <span>{textoDeEstreia(item)}</span>}
+                <GenerosDoApoio generos={item.generos} />
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="relative flex flex-col gap-1">
+            <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-white transition-colors lg:text-base">
+              {titulo}
+            </h3>
+            {!semTextoDeData && (
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                {textoDeEstreia(item)}
+              </p>
+            )}
+          </div>
+        )}
       </div>
+      {aoSalvar && !modoSelecao && (
+        <button
+          type="button"
+          onClick={aoSalvar}
+          disabled={salvando}
+          aria-label={`${salvo ? 'Remover' : 'Salvar'} ${titulo} ${salvo ? 'do' : 'no'} catálogo`}
+          className="absolute inset-0 cursor-pointer outline-none disabled:cursor-default"
+        />
+      )}
       {modoSelecao && (
         <button
           type="button"

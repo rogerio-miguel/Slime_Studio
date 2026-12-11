@@ -16,7 +16,6 @@ import { ATRIBUTO_PAUSA_POR_MOUSE, useHoverAposFechar } from './useHoverAposFech
 import { usePrefersReducedMotion } from './usePrefersReducedMotion.js';
 import { traduzirGenero } from './generos.js';
 import BlocoConteudoHero from './BlocoConteudoHero.jsx';
-import BotaoMaisDetalhes from './BotaoMaisDetalhes.jsx';
 
 // Hero da home (estilo AnimeFire): banner full-width com imagem de fundo e
 // gradiente escuro, um destaque por vez, alimentado pelo feed
@@ -711,26 +710,18 @@ export default function CarrosselDestaques({
 }
 
 // Bloco de conteúdo de um destaque do feed `em-alta` (pills → título →
-// sinopse → fatos → CTA) — fonte única do visual, usada pelo slide do carrossel
-// (esta página) e pelo Top 10 (`CoverflowDeEmAlta.jsx`). `compacto` é a
-// versão do Top 10: o título e os botões "Assistir agora"/"Mais detalhes" — sem título
-// alternativo, sinopse nem fatos (a sinopse mora atrás do "Mais detalhes"); a pill de
-// ranking o Top 10 desenha por conta própria, sobre o pôster (`rank` fica em 0).
-// O que muda de um uso pro outro entra por prop: `className` (posição),
+// sinopse → fatos → CTA) — fonte única do visual do slide do carrossel
+// (esta página). O que muda de um uso pro outro entra por prop: `className` (posição),
 // `aoAbrirSinopse`, `aoMaterializar`/`materializando` (CTA de item fora do
 // catálogo) e `rank` (pill "#N em alta"; ≤ 0 não mostra). Handlers extras
 // (ex. `onMouseEnter` do carrossel) vão pro contêiner via `...propsDoContainer`.
 export function ConteudoDeDestaque({
   item,
   rank = 0,
-  compacto = false,
   className,
   aoAbrirSinopse,
   aoMaterializar,
   materializando,
-  // Só com `compacto` (Top 10): os botões ficam escondidos até o gatilho `.top10-*` (index.css),
-  // que mora em CoverflowDeEmAlta.jsx. O título fica parado (no hero ele desce em repouso).
-  acoesAoPassarOMouse = false,
   ...propsDoContainer
 }) {
   const titulo = item.titulo_romaji || item.titulo_ingles;
@@ -756,7 +747,7 @@ export function ConteudoDeDestaque({
   // `mt-8` extra (além do `gap-4` do esqueleto) só na versão cheia — pedido
   // explícito do usuário pra afastar o CTA dos fatos logo acima. Direto aqui,
   // não em `CLASSE_BOTAO_HERO`, pra não afetar os outros usos da constante.
-  const classeCta = `${CLASSE_BOTAO_HERO} ${compacto ? '' : 'mt-8'}`;
+  const classeCta = `${CLASSE_BOTAO_HERO} mt-8`;
 
   const botaoPrincipal = catalogado ? (
     <Link to={`/anime/${item.anime_id}`} aria-label={`${titulo} — assistir agora`} className={classeCta}>
@@ -779,7 +770,6 @@ export function ConteudoDeDestaque({
   return (
     <BlocoConteudoHero
       {...propsDoContainer}
-      compacto={compacto}
       className={className}
       pills={[
         rank > 0 && (
@@ -790,11 +780,7 @@ export function ConteudoDeDestaque({
         ),
       ].filter(Boolean)}
       titulo={
-        <h3
-          className={`mb-1 text-2xl font-extrabold text-white sm:text-4xl lg:text-5xl lg:leading-[1.2] ${
-            compacto ? 'max-w-3xl truncate' : 'line-clamp-2'
-          }`}
-        >
+        <h3 className="mb-1 line-clamp-2 text-2xl font-extrabold text-white sm:text-4xl lg:text-5xl lg:leading-[1.2]">
           {catalogado ? (
             <Link to={`/anime/${item.anime_id}`} className="rounded-sm outline-none">
               {titulo}
@@ -805,8 +791,7 @@ export function ConteudoDeDestaque({
         </h3>
       }
       tituloSecundario={
-        mostrarAlternativo &&
-        !compacto && (
+        mostrarAlternativo && (
           <p className="line-clamp-1 text-lg font-bold text-ink-muted sm:text-xl xl:text-2xl">
             {tituloAlternativo}
           </p>
@@ -816,8 +801,7 @@ export function ConteudoDeDestaque({
       // abaixo de `sm` porque no mobile o slide é curto demais e a sinopse
       // empurraria o CTA pra fora (a página do anime não tem esse limite — o
       // hero dela cresce).
-      // No Top 10 a sinopse mora atrás do "Mais detalhes" (bloco mais limpo).
-      sinopse={compacto ? null : item.sinopse}
+      sinopse={item.sinopse}
       ocultarSinopseNoMobile
       // O botão só aparece se o `line-clamp` cortou texto (decisão do
       // `BlocoConteudoHero`); no carrossel só o slide ativo é focável (`inert`
@@ -846,7 +830,6 @@ export function ConteudoDeDestaque({
       // Fatos ACIMA do botão — o AnimeFire não mostra essa linha no hero, mas o
       // usuário quis mantê-la e vê-la nesta posição.
       metaExtra={
-        !compacto &&
         fatos.length > 0 && (
           <div className="flex flex-wrap gap-6">
             {fatos.map((fato) => (
@@ -860,20 +843,7 @@ export function ConteudoDeDestaque({
           </div>
         )
       }
-      cta={
-        compacto ? (
-          <div
-            className={`mt-1 flex flex-wrap items-center justify-center gap-3 ${
-              acoesAoPassarOMouse ? 'acoes-ao-passar-o-mouse' : ''
-            }`}
-          >
-            {botaoPrincipal}
-            <BotaoMaisDetalhes item={item} aoAbrirDetalhes={aoAbrirSinopse} />
-          </div>
-        ) : (
-          botaoPrincipal
-        )
-      }
+      cta={botaoPrincipal}
     />
   );
 }

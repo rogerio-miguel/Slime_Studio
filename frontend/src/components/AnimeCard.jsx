@@ -4,7 +4,7 @@ import { Check, Sparkles } from 'lucide-react';
 import { textoDeProximaTemporada } from '../inicio/franquia.js';
 import textoEpisodiosNovos from './BadgeDeEpisodiosNovos.jsx';
 import BrilhoDaCapa from './BrilhoDaCapa.jsx';
-import IconeSalvar from './IconeSalvar.jsx';
+import TagDeCatalogo from './TagDeCatalogo.jsx';
 
 // Linguagem visual portada de Slime_Shell_Web/AnimeCard.jsx (superfície
 // escura, borda neon, hover translate leve, tag pill, line-clamp-2 no
@@ -110,6 +110,17 @@ import IconeSalvar from './IconeSalvar.jsx';
 // (`marcaAssistido`) entra no nome acessível. Suprimido em `semLegenda` (card
 // só-ilustração do header da página do anime).
 //
+// `legendaDaHome` (opcional): legenda no padrão dos cards de "Continue de onde parou" e
+// "Acabou de sair" (components/CartaoContinuarAssistindo.jsx, inicio/ListaDeLancamentos.jsx):
+// título `text-base sm:text-lg font-bold` e linhas de apoio `text-sm font-bold` em
+// `text-ink-muted` (sem caixa-alta), com o mesmo respiro pôster → texto. Só a fileira do
+// Top 10 usa; o resto (Galeria, busca) segue com a legenda compacta.
+//
+// `apoio` (opcional, nó): fatos soltos logo abaixo do título, na linha de apoio do card de
+// "Acabou de sair" (inicio/ListaDeLancamentos.jsx): cada fato um `<span>`, separados só por
+// espaço (`gap-x-3`, sem "•"), quebrando linha se faltar largura. Entra no nome acessível
+// pela própria legenda. Usado pelo Top 10 (rank, ano, gêneros).
+//
 // `estatico` (opcional): renderiza o MESMO card, mas sem navegação (não é
 // `<Link>` nem `<button>`), sem a animação de hover/foco (escala + borda que
 // acende) e sem o overlay de borda neon. `semLegenda` (opcional): esconde o
@@ -133,6 +144,8 @@ export default function AnimeCard({
   episodioLancado = null,
   lancadoHa = null,
   semTagEpisodios = false,
+  legendaDaHome = false,
+  apoio,
 }) {
   const idCatalogado = anime.id ?? anime.anime_id ?? null;
   const capa = anime.capa_path ?? anime.capa_url ?? null;
@@ -154,33 +167,15 @@ export default function AnimeCard({
   );
   const corDoTitulo = assistido ? 'text-ink-muted' : 'text-white';
   const corDaMeta = assistido ? 'text-ink-muted/70' : 'text-ink-muted';
+  const classeDaMeta = legendaDaHome ? 'text-sm font-bold' : 'text-xs font-semibold uppercase tracking-wide';
 
-  // "Já no catálogo" — ver `indicarCatalogado` no topo do arquivo. Ícone
-  // trocado pro mesmo `IconeSalvar` (fita, preenchida = já salvo) de
-  // `inicio/CartaoDeEstreia.jsx`/`components/IconeSalvar.jsx` — pedido
-  // explícito do usuário (2026-09-21), unifica a linguagem visual de "já
-  // tenho isso" nos dois cards. `preenchido` (sólido/branco): esta pill só
-  // aparece quando o anime JÁ está catalogado, nunca no estado "ainda não
-  // salvo" (contorno) que o ícone também sabe desenhar. Mesma pele de
-  // o botão de remover (pedido explícito do usuário, 2026-09-21): sem
-  // chip de fundo, só `drop-shadow`, mesmo posicionamento (`absolute left-2
-  // top-1`) e mesmo tamanho de ícone (`h-6 w-6`) — as duas pills do canto
-  // ficam visualmente idênticas, só o ícone/texto mudam. `max-w-48` (não
-  // `max-w-32` de lá) porque "Já no catálogo" é bem mais longo que
-  // "Assistido", precisa de mais espaço pra não cortar quando expande no
-  // hover do card.
+  // "Já no catálogo" — ver `indicarCatalogado` no topo do arquivo. Só texto, sempre
+  // visível (sem ícone nem hover), na mesma `TagDeCatalogo` do `CartaoDeEstreia`
+  // ("Salvo no catálogo"): pedido do usuário (2026-12-11) de unificar a tag.
   const idBadgeCatalogado = idBadge + '-catalogado';
   const jaCatalogado = indicarCatalogado && !semLegenda && anime.anime_id != null;
   const badgeCatalogado = jaCatalogado && (
-    <span
-      id={idBadgeCatalogado}
-      className="absolute left-2 top-2 z-10 inline-flex h-8 items-center gap-1 whitespace-nowrap text-sm font-semibold uppercase tracking-wide text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]"
-    >
-      <IconeSalvar preenchido className="h-8 w-8 shrink-0" />
-      <span className="max-w-0 overflow-hidden opacity-0 transition-all duration-300 ease-out group-hover/card:max-w-48 group-hover/card:opacity-100 motion-reduce:transition-none">
-        Já no catálogo
-      </span>
-    </span>
+    <TagDeCatalogo id={idBadgeCatalogado}>Já no catálogo</TagDeCatalogo>
   );
 
   // Aviso "Nª temporada em ..." — variante curta (`curto: true`, sem
@@ -216,7 +211,7 @@ export default function AnimeCard({
   // (item sem horário só mostra o episódio). `semTagEpisodios` não afeta esta
   // linha — só suprime a tag de TOTAL de episódios abaixo.
   const linhaDoEpisodio = episodioLancado != null && (
-    <p className={`text-xs font-semibold uppercase tracking-wide ${corDaMeta}`}>
+    <p className={`${classeDaMeta} ${corDaMeta}`}>
       EP.{episodioLancado}
       {lancadoHa && (
         <>
@@ -311,7 +306,7 @@ export default function AnimeCard({
     ? `${rotuloTemporada}EP.${numeroDeEpisodios}`
     : `${numeroDeEpisodios} episódios`;
   const tagTemporada = !semTagEpisodios && episodioLancado == null && numeroDeEpisodios != null && (
-    <p className={`text-xs font-semibold uppercase tracking-wide ${corDaMeta}`}>
+    <p className={`${classeDaMeta} ${corDaMeta}`}>
       {textoContagem}
       {rotuloVersao && (
         <>
@@ -361,16 +356,25 @@ export default function AnimeCard({
   // sobre o pôster (`badgeAviso` acima, centralizada na base).
   const legenda = !semLegenda && (
     <>
-      <h2 className={`line-clamp-2 text-sm font-semibold leading-snug lg:text-base ${corDoTitulo}`}>
+      <h2
+        className={`line-clamp-2 ${
+          legendaDaHome ? 'text-base font-bold sm:text-lg' : 'text-sm font-semibold leading-snug lg:text-base'
+        } ${corDoTitulo}`}
+      >
         {titulo}
       </h2>
+      {apoio && (
+        <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${classeDaMeta} ${corDaMeta}`}>
+          {apoio}
+        </div>
+      )}
       {linhaDoEpisodio}
       {tagTemporada}
       {aviso && (
-        <p className="text-xs font-semibold uppercase tracking-wide text-neon">{aviso}</p>
+        <p className={`${classeDaMeta} text-neon`}>{aviso}</p>
       )}
       {fonte && (
-        <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{fonte}</p>
+        <p className={`${classeDaMeta} text-ink-muted`}>{fonte}</p>
       )}
     </>
   );
@@ -387,7 +391,7 @@ export default function AnimeCard({
     // (`BrilhoDaCapa`) é irmão do pôster, não filho — ver o porquê lá. Só em
     // card navegável: `estatico` não recebe `group-hover/card`.
     const brilhoDaCapa = !estatico && <BrilhoDaCapa capa={capa} />;
-    classesConteudo = 'relative flex w-full flex-col gap-2 text-left';
+    classesConteudo = `relative flex w-full flex-col ${legendaDaHome ? 'gap-1.5' : 'gap-2'} text-left`;
     conteudo = (
       <>
         {brilhoDaCapa}
@@ -401,7 +405,10 @@ export default function AnimeCard({
           {circuloSelecao}
         </div>
         {!semLegenda && (
-          <div id={idLegenda} className="relative flex flex-col gap-1">
+          <div
+            id={idLegenda}
+            className={`relative flex flex-col ${legendaDaHome ? 'gap-1.5 pt-2' : 'gap-1'}`}
+          >
             {legenda}
           </div>
         )}

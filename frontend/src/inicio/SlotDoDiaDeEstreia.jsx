@@ -1,61 +1,71 @@
-import { rotuloHojeAmanha } from './rotuloHojeAmanha.js';
-
-const fmtDiaDaSemana = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
+const fmtDiaDaSemana = new Intl.DateTimeFormat('pt-BR', { weekday: 'long' });
 const fmtDiaEMes = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' });
-const fmtMes = new Intl.DateTimeFormat('pt-BR', { month: 'short' });
+const MS_POR_DIA = 86_400_000;
 
-// Envolve um card de "Próximas estreias" com a marca do dia ACIMA dele: uma linha
-// que atravessa todos os cards do mesmo dia e, no primeiro deles, o dia grande +
-// "mês · dia da semana". Os cards continuam slots iguais da `FileiraDeCards`
-// (setas e bolinhas seguem certas); o agrupamento por dia é só visual, feito
-// por `primeiro`/`ultimo` (posição do card dentro do seu dia). `data: null` =
-// sem data definida ("A confirmar"). Em "Hoje" só a palavra, sem o número do dia
-// (como o rótulo do dia em `ListaDeLancamentos.jsx`).
-//
-// A linha de quem NÃO é o último do dia vai até o slot vizinho (`-mr-4`, o
-// `gap-x-4` da trilha), pra ela ser contínua dentro do dia e interrompida entre
-// dias. O rótulo tem altura fixa pra todos os cards alinharem pela linha.
-// Só as pontas de FORA do dia são arredondadas (esquerda no primeiro, direita no
-// último): arredondar todo segmento deixava um corte na junção entre os cards.
-export default function SlotDoDiaDeEstreia({ data, primeiro, ultimo, children }) {
-  const relativo = data ? rotuloHojeAmanha(data) : null;
-  const hoje = relativo === 'Hoje';
+// Dias de hoje até o dia LOCAL de `data` (meia-noite a meia-noite, não 24h) —
+// espelho de `diasAtras` em `ListaDeLancamentos.jsx`, só que olhando pra frente.
+function diasAte(data) {
+  const inicioHoje = new Date();
+  inicioHoje.setHours(0, 0, 0, 0);
+  const inicioDoDia = new Date(data);
+  inicioDoDia.setHours(0, 0, 0, 0);
+  return Math.round((inicioDoDia - inicioHoje) / MS_POR_DIA);
+}
+
+// Mesmo rótulo de `rotuloDoDia` em `ListaDeLancamentos.jsx`: "Hoje", "Amanhã",
+// dia da semana na próxima semana, "12 out" além disso.
+function rotuloDoDia(data, dias) {
+  if (dias <= 0) return 'Hoje';
+  if (dias === 1) return 'Amanhã';
+  if (dias < 7) return fmtDiaDaSemana.format(data);
+  return fmtDiaEMes.format(data).replace('.', '');
+}
+
+// Envolve um card de "Próximas estreias" com a marca do dia ACIMA dele, no
+// mesmo modelo do cabeçalho de dia de "Acabou de sair" (`ListaDeLancamentos.jsx`):
+// rótulo do dia em destaque ("Hoje", "Amanhã", dia da semana ou "12 out"), ao
+// lado a data (só na próxima semana) e a contagem de estreias do dia, e embaixo a
+// barra curta (neon em "Hoje"). Os cards continuam slots iguais da `FileiraDeCards`
+// (setas e bolinhas seguem certas); o agrupamento por dia é só visual: o cabeçalho
+// aparece no `primeiro` card do dia e os demais deixam o mesmo espaço vazio, pra
+// todos os pôsteres alinharem. `data: null` = sem data definida ("A confirmar").
+// `singular`/`plural` nomeiam o que se conta (estreias; na Galeria, em "Em
+// lançamento", episódios).
+export default function SlotDoDiaDeEstreia({
+  data,
+  total,
+  primeiro,
+  singular = 'estreia',
+  plural = 'estreias',
+  children,
+}) {
+  const dias = data ? diasAte(data) : null;
+  const hoje = dias != null && dias <= 0;
+  const contagem = `${total} ${total === 1 ? singular : plural}`;
   return (
     <div>
-      <div className="flex h-14 items-end pb-2">
-        {primeiro &&
-          (hoje ? (
-            <h3 className="whitespace-nowrap text-4xl font-extrabold leading-none text-white">
-              Hoje
-            </h3>
-          ) : relativo ? (
-            <h3 className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-4xl font-extrabold leading-none text-white">{relativo}</span>
-              <span className="text-sm font-semibold tracking-wider text-ink-muted">
-                {fmtDiaEMes.format(data).replace('.', '')}
-              </span>
-            </h3>
-          ) : data ? (
-            <h3 className="flex items-baseline gap-2 whitespace-nowrap">
-              <span className="text-4xl font-extrabold leading-none tabular-nums text-white">
-                {data.getDate()}
-              </span>
-              <span className="text-sm font-semibold tracking-wider text-ink-muted">
-                {`${fmtMes.format(data).replace('.', '')} · ${fmtDiaDaSemana
-                  .format(data)
-                  .replace('.', '')}`}
-              </span>
-            </h3>
-          ) : (
-            <h3 className="whitespace-nowrap text-xl font-extrabold leading-none text-white">
-              A confirmar
-            </h3>
-          ))}
+      <div className="flex h-6 items-end">
+        {primeiro && (
+          <h3 className="flex items-baseline gap-3 whitespace-nowrap">
+            {/* `capitalize` só no dia da semana: na data ("12 de out") viraria "12 De Out". */}
+            <span
+              className={`text-2xl font-extrabold leading-none text-white ${
+                dias != null && dias >= 7 ? '' : 'capitalize'
+              }`}
+            >
+              {data ? rotuloDoDia(data, dias) : 'A confirmar'}
+            </span>
+            <span className="text-sm font-bold text-ink-muted">
+              {dias != null && dias >= 1 && dias < 7 && `${fmtDiaEMes.format(data).replace('.', '')} · `}
+              {contagem}
+            </span>
+          </h3>
+        )}
       </div>
-      <div
+      <span
         aria-hidden="true"
-        className={`mb-4 h-1 ${primeiro ? 'rounded-l-full' : ''} ${ultimo ? 'rounded-r-full' : '-mr-4'} ${
-          hoje ? 'bg-neon' : data ? 'bg-white/25' : 'bg-white/10'
+        className={`mb-4 mt-3 block h-1 w-10 rounded-full ${
+          !primeiro ? 'bg-transparent' : hoje ? 'bg-neon' : 'bg-white/25'
         }`}
       />
       {children}

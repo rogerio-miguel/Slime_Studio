@@ -14,7 +14,7 @@ export default function SecaoDaHome({ titulo, descricao, cabecalhoOculto = false
   return (
     // `pt-8`: respiro extra entre seções principais (some ao `space-y-14` do
     // contêiner em `paginas/Inicio.jsx`) — com o título grande, só o `space-y`
-    // deixava uma seção colada na anterior, em especial depois do coverflow do Top 10.
+    // deixava uma seção colada na anterior, em especial depois de uma fileira de pôsteres.
     <section aria-labelledby={idTitulo} className={cabecalhoOculto ? undefined : 'pt-8'}>
       <header
         style={{ paddingInline: PADDING_TITULO }}

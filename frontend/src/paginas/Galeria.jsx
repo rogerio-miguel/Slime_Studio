@@ -13,6 +13,7 @@ import { agruparEmFranquias } from '../inicio/franquia.js';
 import {
   contarPorGenero,
   filtrarFranquias,
+  FILTRO_EM_LANCAMENTO,
   agruparPorDiaDoFiltro,
   temOrdemFixa,
   OPCOES_DE_ORDEM,
@@ -389,16 +390,18 @@ export default function Galeria({ jobsPorEpisodio, snapshotId }) {
 
   // Filtros de ordem fixa ("Em lançamento": dia do próximo episódio; "Próximas
   // estreias": dia da estreia): cada card ganha a marca do dia acima (mesma
-  // `SlotDoDiaDeEstreia` das "Próximas estreias" da Home); `primeiro`/
-  // `ultimo` dizem a posição dele dentro do dia. Os grupos saem de
-  // `animesExibidos`, já na ordem do próximo ep.
+  // `SlotDoDiaDeEstreia` das "Próximas estreias" da Home); `primeiro` marca o
+  // card que leva o cabeçalho do dia e `total` é quantos cards o dia tem. Os
+  // grupos saem de `animesExibidos`, já na ordem do próximo ep.
   const posicaoNoDia = useMemo(() => {
     if (!temOrdemFixa(filtroDaGrade)) return null;
+    const unidade =
+      filtroDaGrade === FILTRO_EM_LANCAMENTO ? { singular: 'episódio', plural: 'episódios' } : {};
     return new Map(
       agruparPorDiaDoFiltro(animesExibidos, filtroDaGrade).flatMap((grupo) =>
         grupo.itens.map((franquia, indice) => [
           franquia.id,
-          { data: grupo.data, primeiro: indice === 0, ultimo: indice === grupo.itens.length - 1 },
+          { data: grupo.data, total: grupo.itens.length, primeiro: indice === 0, ...unidade },
         ]),
       ),
     );

@@ -112,7 +112,7 @@ function MiniaturaDeLancamento({ item }) {
 // "Acabou de sair": os episódios mais recentes separados POR DIA (Hoje, Ontem,
 // Segunda-feira...). Cada dia é uma faixa: o rótulo do dia (com data e contagem) em cima, uma barra de largura total e, abaixo, uma grade de cards verticais (do tamanho dos de "Continue de onde parou"): miniatura 16:9 e, embaixo, nome e uma linha com o EP, "há X min" e
 // a marca "No catálogo". Propositalmente sem pôster em coluna: logo abaixo do Top 10
-// (coverflow de pôsteres) um segundo bloco de pôsteres pareceria repetido.
+// (fileira de pôsteres) um segundo bloco de pôsteres pareceria repetido.
 // `episodio_lancado_em` é o instante real em que o episódio foi ao ar
 // (`AiringSchedule.airingAt` da AniList), então dia e hora são exatos, não estimados.
 // Fechada, traz só o que saiu hoje (ou, se nada saiu hoje, os mais recentes), até
@@ -134,7 +134,12 @@ export default function ListaDeLancamentos({ itens, chaveDoItem, aoAtivar, desab
         return (
           <section key={grupo.chave} style={{ paddingInline: PADDING_TITULO }}>
             <h3 className="flex items-baseline gap-3">
-              <span className="text-2xl font-extrabold capitalize leading-none text-white">
+              {/* `capitalize` só no dia da semana: na data ("12 de out") viraria "12 De Out". */}
+              <span
+                className={`text-2xl font-extrabold leading-none text-white ${
+                  dias != null && dias >= 7 ? '' : 'capitalize'
+                }`}
+              >
                 {grupo.data ? rotuloDoDia(grupo.data) : 'Recentes'}
               </span>
               <span className="text-sm font-bold text-ink-muted">
