@@ -2,6 +2,7 @@ import AnimeCard from '../components/AnimeCard.jsx';
 import BotaoDeEstado from '../components/mascote/BotaoDeEstado.jsx';
 import EstadoComMascote from '../components/mascote/EstadoComMascote.jsx';
 import { chaveDoItemDoFeed } from './fileiras.js';
+import GenerosDoApoio from './GenerosDoApoio.jsx';
 import GradeDeCatalogo from './GradeDeCatalogo.jsx';
 import { PADDING_TITULO_GRADE } from './tamanhoDeCard.js';
 
@@ -104,6 +105,16 @@ export default function ResultadosDaBusca({ busca, materializacao }) {
                   aoAtivar={() => materializarEIrPara(item)}
                   desabilitado={chaveEmMaterializacao === chave}
                   indicarCatalogado
+                  semTagEpisodios
+                  legendaDaHome
+                  apoio={
+                    (item.ano_estreia != null || item.generos?.length > 0) && (
+                      <>
+                        {item.ano_estreia != null && <span>{item.ano_estreia}</span>}
+                        <GenerosDoApoio generos={item.generos} />
+                      </>
+                    )
+                  }
                 />
               );
             }}
