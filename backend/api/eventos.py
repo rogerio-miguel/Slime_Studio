@@ -41,6 +41,8 @@ _COLUNAS_JOB = (
     Job.heartbeat_em,
     Anime.id.label("anime_id"),
     Anime.titulo.label("anime_titulo"),
+    # O player monta o título "Anime | T.N EP.X" a partir disto quando abre pelo aviso da ilha.
+    Anime.numero_temporada.label("numero_temporada"),
     Episodio.numero.label("episodio_numero"),
 )
 
