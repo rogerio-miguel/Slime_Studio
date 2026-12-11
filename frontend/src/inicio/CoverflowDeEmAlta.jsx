@@ -34,8 +34,16 @@ export default function CoverflowDeEmAlta({
   aoAtivar,
   desabilitado,
   aoAbrirDetalhes,
+  // O que o painel de detalhes (da ilha da navbar) mostra agora, ou null se fechado. O painel
+  // tira o mouse do bloco, e sem isto os botões sumiriam por baixo dele; só vale quando o painel
+  // é do título em foco (o hero também abre esse painel).
+  detalhesAbertos = null,
 }) {
   const [foco, setFoco] = useState(0);
+  // Giro por clique num vizinho ou arrasto: o pôster que chega ao centro nasce sob o mouse, e
+  // sem isto os botões apareceriam por um instante e sumiriam quando ele sai de baixo do mouse.
+  // Fica ligado até o mouse sair do pôster em foco; aí a próxima entrada nele revela de novo.
+  const [girouPorPonteiro, setGirouPorPonteiro] = useState(false);
   const arrastoInicialRef = useRef(null);
   const arrastouRef = useRef(false);
   if (itens.length === 0) return null;
@@ -58,7 +66,15 @@ export default function CoverflowDeEmAlta({
     'motion-reduce:transition-none';
 
   return (
-    <div>
+    // Os botões do bloco de baixo só aparecem com o mouse no pôster em foco ou no próprio bloco
+    // (regras `.top10-*` em index.css) — o pôster central não abre o anime, então são o caminho.
+    <div
+      className="top10-com-acoes"
+      data-girou={girouPorPonteiro ? '' : undefined}
+      data-revelado={
+        detalhesAbertos?.titulo === (atual.titulo_romaji || atual.titulo_ingles) ? '' : undefined
+      }
+    >
       <div className={`coverflow-raiz ${CLASSES_POR_PAGINA.pequeno}`}>
         <div
           className="coverflow group/coverflow relative outline-none focus-visible:ring-2 focus-visible:ring-neon"
@@ -84,6 +100,7 @@ export default function CoverflowDeEmAlta({
             arrastoInicialRef.current = null;
             if (inicio == null || Math.abs(evento.clientX - inicio) < ARRASTO_MINIMO_PX) return;
             arrastouRef.current = true;
+            setGirouPorPonteiro(true);
             girar(evento.clientX < inicio ? 1 : -1);
           }}
         >
@@ -119,8 +136,12 @@ export default function CoverflowDeEmAlta({
                     return;
                   }
                   // O pôster central não abre o anime: quem leva a ele é o bloco de texto.
-                  if (!noCentro) setFoco(indice);
+                  if (!noCentro) {
+                    setGirouPorPonteiro(true);
+                    setFoco(indice);
+                  }
                 }}
+                onPointerLeave={noCentro ? () => setGirouPorPonteiro(false) : undefined}
                 className={`coverflow-item outline-none ${noCentro ? 'cursor-default' : 'cursor-pointer'}`}
               >
                 <span
@@ -153,9 +174,8 @@ export default function CoverflowDeEmAlta({
                       height={28}
                       className="drop-shadow-[0_1px_2px_rgb(0_0_0)] drop-shadow-[0_2px_6px_rgb(0_0_0/0.95)] drop-shadow-[0_0_14px_rgb(0_0_0/0.9)]"
                     />
-                    Em alta
+                    {`#${indice + 1}`} Em alta
                   </span>
-                  <span>{`#${indice + 1}`}</span>
                 </span>
               </button>
             );
@@ -190,9 +210,10 @@ export default function CoverflowDeEmAlta({
           botões, pra o que vem abaixo não mudar de lugar entre títulos de 1 e 2 linhas.
           `items-center!`/`text-center` centralizam o bloco (que nasce alinhado à
           esquerda, como no hero). */}
-      <div aria-live="polite" className="relative min-h-[8.5rem]">
+      <div aria-live="polite" className="top10-texto relative min-h-[8.5rem]">
         <ConteudoDeDestaque
           compacto
+          acoesAoPassarOMouse
           item={atual}
           className="items-center! text-center"
           aoAbrirSinopse={aoAbrirDetalhes}

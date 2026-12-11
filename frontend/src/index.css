@@ -679,6 +679,24 @@ dialog.sinopse-ilha::backdrop {
     transform: none;
     transition-delay: 0.08s;
   }
+  /* Top 10 (CoverflowDeEmAlta.jsx): os botões só aparecem com o mouse no pôster em foco
+     (`aria-current`) ou no bloco de texto (`.top10-texto`, que leva os botões) — nos outros
+     pôsteres e nas setas não. O pequeno atraso ao esconder cobre o vão entre o pôster e o
+     texto, senão os botões piscariam a caminho deles. Teclado revela igual ao hero.
+     `data-girou`: o pôster acabou de chegar ao centro por clique/arrasto, então o hover nele
+     não revela até o mouse sair e voltar. */
+  .top10-com-acoes .acoes-ao-passar-o-mouse {
+    transition-delay: 0.25s;
+  }
+  /* `data-revelado`: painel de detalhes aberto pelo "Mais detalhes" deste Top 10. */
+  .top10-com-acoes:not([data-girou]):has(.coverflow-item[aria-current]:hover) .acoes-ao-passar-o-mouse,
+  .top10-com-acoes:has(.top10-texto:hover, .acoes-ao-passar-o-mouse :focus-visible)
+    .acoes-ao-passar-o-mouse,
+  .top10-com-acoes[data-revelado] .acoes-ao-passar-o-mouse {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0.08s;
+  }
 }
 @media (hover: hover) and (prefers-reduced-motion: reduce) {
   .texto-sobe-ao-revelar,

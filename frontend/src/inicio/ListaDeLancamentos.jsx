@@ -1,4 +1,3 @@
-import { Play } from 'lucide-react';
 import { useState } from 'react';
 import BrilhoDaCapa from '../components/BrilhoDaCapa.jsx';
 import IconeSalvar from '../components/IconeSalvar.jsx';
@@ -75,8 +74,8 @@ function agruparPorDia(itens) {
 // a capa inteira centralizada sobre ela mesma desfocada — `object-cover` cortaria o
 // pôster e fundo liso deixava as laterais vazias. A capa em 2:3 foi testada e
 // desalinhava o texto entre as linhas (pedido do usuário: voltar ao 16:9). Nada de
-// logo/texto sobreposto; no hover da linha entra um play no centro e o glow
-// ambiente (`BrilhoDaCapa`, a mesma receita do hover dos cards de pôster). Decorativa
+// logo/texto sobreposto; o hover da linha só acende o glow ambiente (`BrilhoDaCapa`, a
+// mesma receita do hover dos cards de pôster) — sem play nem véu, só o cursor. Decorativa
 // (`aria-hidden`): o título ao lado é o nome acessível.
 function MiniaturaDeLancamento({ item }) {
   const arte = item.banner_com_titulo_url || item.banner_url;
@@ -105,9 +104,6 @@ function MiniaturaDeLancamento({ item }) {
             </>
           )
         )}
-        <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover/linha:opacity-100 group-focus-visible/linha:opacity-100 motion-reduce:transition-none">
-          <Play className="h-9 w-9 fill-white text-white drop-shadow-[0_2px_6px_rgb(0_0_0/0.7)]" />
-        </span>
       </span>
     </span>
   );
@@ -163,7 +159,7 @@ export default function ListaDeLancamentos({ itens, chaveDoItem, aoAtivar, desab
                       item={item}
                       aoAtivar={() => aoAtivar(item)}
                       desabilitado={desabilitado}
-                      className="group/linha group/card flex w-full flex-col gap-3 rounded-2xl"
+                      className="group/card flex w-full flex-col gap-3 rounded-2xl"
                     >
                       <MiniaturaDeLancamento item={item} />
                       <span className="flex min-w-0 flex-col items-start gap-1.5">

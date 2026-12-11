@@ -1,3 +1,4 @@
+import { CalendarClock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { IconePlay } from '../components/LinhaDeEpisodio.jsx';
 import BotaoMaisDetalhes from '../inicio/BotaoMaisDetalhes.jsx';
@@ -32,12 +33,14 @@ export default function TextoDoDestaque({
   const titulo = item.titulo_romaji || item.titulo_ingles;
   const catalogado = item.anime_id != null;
   const proximoEpisodio = textoProximoEpisodio(item);
-  // Uma linha só, sem rótulos: ano · todos os gêneros · próximo episódio.
+  // Sem rótulos: ano e todos os gêneros numa linha; o próximo episódio, em outra logo abaixo.
   const fatos = [
     item.ano_estreia != null && String(item.ano_estreia),
     ...(item.generos ?? []).slice(0, enxuto ? 3 : undefined).map(traduzirGenero),
-    proximoEpisodio,
   ].filter(Boolean);
+  const classeDoTextoDeFatos = enxuto
+    ? 'font-medium text-white/75 drop-shadow-[0_2px_12px_rgb(0_0_0/0.6)]'
+    : 'font-bold text-white';
 
   return (
     <div
@@ -73,15 +76,25 @@ export default function TextoDoDestaque({
         ))}
       </h1>
 
-      {fatos.length > 0 && (
-        <p
-          data-mascara=""
-          className={`text-sm sm:text-base ${
-            enxuto ? 'font-medium text-white/75 drop-shadow-[0_2px_12px_rgb(0_0_0/0.6)]' : 'font-bold text-white'
-          }`}
-        >
-          {fatos.join(' · ')}
-        </p>
+      {(fatos.length > 0 || proximoEpisodio) && (
+        <div className={`flex flex-col items-start gap-1.5 text-sm sm:text-base ${classeDoTextoDeFatos}`}>
+          {fatos.length > 0 && (
+            // Cada fato é um item próprio (sem "·" entre eles): o espaço faz a separação e um gênero
+            // de duas palavras ("Slice of Life") continua uma unidade só.
+            <ul data-mascara="" className="flex flex-wrap gap-x-3 gap-y-1">
+              {fatos.map((fato) => (
+                <li key={fato}>{fato}</li>
+              ))}
+            </ul>
+          )}
+          {/* O próximo episódio é um evento, não uma característica do anime: linha própria, com ícone. */}
+          {proximoEpisodio && (
+            <p data-mascara="" className="inline-flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 shrink-0 text-neon sm:h-5 sm:w-5" aria-hidden="true" />
+              {proximoEpisodio}
+            </p>
+          )}
+        </div>
       )}
       </div>
 
