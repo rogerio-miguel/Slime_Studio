@@ -15,7 +15,7 @@ function urlWebSocket() {
 // PaginaDoAnime.jsx.
 //
 // Shape do job aqui != `JobSaida` do REST (backend/api/eventos.py:31-44):
-// tem `episodio_id`/`anime_id`/`anime_titulo`/`episodio_numero`, não tem
+// tem `episodio_id`/`anime_id`/`anime_titulo`/`numero_temporada`/`episodio_numero`, não tem
 // `duracao_esperada_s`/`iniciado_em`.
 //
 // Qualquer close (1013 fila estourada, queda de rede) -> reconecta com

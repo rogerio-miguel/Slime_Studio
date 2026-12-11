@@ -123,7 +123,7 @@ export function useStatusDeCapturaIlha(jobsPorEpisodio, snapshotId) {
     navigate(`/anime/${jobEmProgresso.anime_id}`);
   }, [jobEmProgresso, idDaRotaAtual, navigate]);
 
-  const [capturaProntaIlha, setCapturaProntaIlha] = useState(null); // { texto, episodioId } | null
+  const [capturaProntaIlha, setCapturaProntaIlha] = useState(null); // { texto, episodioId, estadoDoPlayer } | null
   const [erroCapturaIlha, setErroCapturaIlha] = useState(null); // { texto, animeId } | null
   const anterioresRef = useRef(new Map());
   const ultimoSnapshotIdRef = useRef(snapshotId);
@@ -155,7 +155,13 @@ export function useStatusDeCapturaIlha(jobsPorEpisodio, snapshotId) {
       const statusAnterior = anteriores.get(episodioId)?.status;
       if (statusAnterior === job.status) continue;
       if (job.status === 'pronto') {
-        concluidos.push({ episodioId, numero: job.episodio_numero, animeTitulo: job.anime_titulo });
+        concluidos.push({
+          episodioId,
+          numero: job.episodio_numero,
+          animeId: job.anime_id,
+          animeTitulo: job.anime_titulo,
+          numeroTemporada: job.numero_temporada ?? null,
+        });
       } else if (tomDoStatus(job.status) === 'alerta') {
         falhas.push({
           animeId: job.anime_id,
@@ -172,6 +178,15 @@ export function useStatusDeCapturaIlha(jobsPorEpisodio, snapshotId) {
       setCapturaProntaIlha({
         texto: `${tituloCurto(unico.animeTitulo)} — episódio ${unico.numero} pronto`,
         episodioId: unico.episodioId,
+        // Mesmo `state` que LinhaDeEpisodio.jsx manda: sem ele o player cai em "Slime Studio".
+        estadoDoPlayer: {
+          episodio: {
+            numero: unico.numero,
+            animeId: unico.animeId,
+            animeTitulo: unico.animeTitulo,
+            numeroTemporada: unico.numeroTemporada,
+          },
+        },
       });
     } else if (concluidos.length > 1) {
       setCapturaProntaIlha({ texto: `${concluidos.length} episódios prontos`, episodioId: null });
@@ -210,7 +225,7 @@ export function useStatusDeCapturaIlha(jobsPorEpisodio, snapshotId) {
   // quando um único episódio disparou; com mais de um, só dispensa.
   const aoClicarCapturaProntaIlha = useCallback(() => {
     if (capturaProntaIlha?.episodioId != null) {
-      navigate(`/assistir/${capturaProntaIlha.episodioId}`);
+      navigate(`/assistir/${capturaProntaIlha.episodioId}`, { state: capturaProntaIlha.estadoDoPlayer });
     }
     setCapturaProntaIlha(null);
   }, [capturaProntaIlha, navigate]);
