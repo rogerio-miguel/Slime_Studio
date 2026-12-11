@@ -116,7 +116,7 @@ export function textoProximoEpisodio(item) {
   const quando = quandoSai(data);
   return item.proximo_ep_numero != null
     ? `Ep.${item.proximo_ep_numero} - ${quando}`
-    : `Novo episódio · ${quando}`;
+    : `Novo episódio - ${quando}`;
 }
 
 // Backdrops do TMDB chegam do feed em `w1280` (ver backend/integrations/tmdb.py
@@ -728,6 +728,9 @@ export function ConteudoDeDestaque({
   aoAbrirSinopse,
   aoMaterializar,
   materializando,
+  // Só com `compacto` (Top 10): os botões ficam escondidos até o gatilho `.top10-*` (index.css),
+  // que mora em CoverflowDeEmAlta.jsx. O título fica parado (no hero ele desce em repouso).
+  acoesAoPassarOMouse = false,
   ...propsDoContainer
 }) {
   const titulo = item.titulo_romaji || item.titulo_ingles;
@@ -859,7 +862,11 @@ export function ConteudoDeDestaque({
       }
       cta={
         compacto ? (
-          <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
+          <div
+            className={`mt-1 flex flex-wrap items-center justify-center gap-3 ${
+              acoesAoPassarOMouse ? 'acoes-ao-passar-o-mouse' : ''
+            }`}
+          >
             {botaoPrincipal}
             <BotaoMaisDetalhes item={item} aoAbrirDetalhes={aoAbrirSinopse} />
           </div>

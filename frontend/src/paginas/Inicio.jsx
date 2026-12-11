@@ -548,6 +548,7 @@ export default function Inicio({ jobsPorEpisodio, snapshotId }) {
               itens={top10}
               chaveDoItem={chaveDoItemDoFeed}
               aoAbrirDetalhes={setSinopseNaIlha}
+              detalhesAbertos={sinopseNaIlha}
               aoAtivar={materializarEIrPara}
               desabilitado={chaveEmMaterializacao != null}
             />
